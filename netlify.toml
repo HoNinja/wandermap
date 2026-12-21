@@ -1,0 +1,9 @@
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/import-reel"
+  to = "/.netlify/functions/import-reel"
+  status = 200
+  force = true

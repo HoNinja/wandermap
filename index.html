@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f6f3ed" />
+  <meta name="description" content="Collect places from travel reels and keep them on your own map." />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/assets/icon-192.png" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
+  <link rel="stylesheet" href="/styles.css" />
+  <title>WanderMap</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#map" aria-label="WanderMap home">
+        <span class="brand-mark">✳</span>
+        <span><strong>WanderMap</strong><small>little finds, one map</small></span>
+      </a>
+      <div class="top-actions">
+        <button class="icon-button" id="exportBtn" title="Export backup" aria-label="Export backup">⇧</button>
+        <button class="avatar" id="settingsBtn" title="Settings" aria-label="Settings">W</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="screen active" id="mapScreen" aria-labelledby="mapHeading">
+        <div class="page-heading map-heading">
+          <div>
+            <p class="eyebrow">YOUR PERSONAL PLACEBOOK</p>
+            <h1 id="mapHeading">The world, <em>saved.</em></h1>
+            <p class="subheading">Every place you spot in a Reel, ready for later.</p>
+          </div>
+          <button class="primary-button compact" id="openImportBtn"><span>＋</span> Import Reel</button>
+        </div>
+
+        <div class="map-layout">
+          <div class="map-panel">
+            <div class="map-filters" id="mapFilters" aria-label="Filter map pins">
+              <button class="filter-chip selected" data-filter="all">All places <span id="allCount">0</span></button>
+              <button class="filter-chip" data-filter="restaurant">🍜 Food</button>
+              <button class="filter-chip" data-filter="attraction">✦ Sights</button>
+              <button class="filter-chip" data-filter="cafe">☕ Cafés</button>
+              <button class="filter-chip" data-filter="shop">⌑ Shops</button>
+            </div>
+            <div id="map" role="application" aria-label="Map of saved places"></div>
+            <div class="map-empty" id="mapEmpty">
+              <div class="empty-pin">⌖</div>
+              <strong>Your map is waiting for its first pin.</strong>
+              <span>Import a Reel or add a place to get started.</span>
+              <button class="text-button" id="emptyAddBtn">＋ Add your first place</button>
+            </div>
+            <div class="map-footer"><span><i class="live-dot"></i> <b id="mapPlaceCount">0 places</b> saved</span><span>OpenStreetMap</span></div>
+          </div>
+          <aside class="map-sidebar">
+            <div class="sidebar-topline"><div><p class="eyebrow">YOUR COLLECTION</p><h2>Saved places</h2></div><span class="count-bubble" id="sideCount">0</span></div>
+            <div class="sidebar-search"><span>⌕</span><input id="mapSearch" type="search" placeholder="Search your places" autocomplete="off" /></div>
+            <div class="mini-list" id="mapPlaceList"></div>
+            <button class="outline-button full" id="viewAllBtn">View all saved places <span>↗</span></button>
+            <div class="tip-card"><span class="tip-spark">✦</span><div><strong>Spotted something good?</strong><p>Copy a Reel link and drop it here. We'll help you find the places.</p></div></div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="screen" id="savedScreen" aria-labelledby="savedHeading">
+        <div class="page-heading"><div><p class="eyebrow">YOUR BOOKMARKS, WITHOUT THE SCROLLING</p><h1 id="savedHeading">Saved <em>places.</em></h1><p class="subheading">Every café, restaurant and hidden gem you've collected.</p></div><button class="primary-button compact" id="savedAddBtn">＋ Add place</button></div>
+        <div class="list-toolbar"><div class="sidebar-search"><span>⌕</span><input id="savedSearch" type="search" placeholder="Search by place or city" /></div><select id="savedCategory"><option value="all">All categories</option><option value="restaurant">Restaurants</option><option value="cafe">Cafés</option><option value="attraction">Attractions</option><option value="shop">Shops</option><option value="hotel">Hotels</option><option value="other">Other</option></select></div>
+        <div class="saved-grid" id="savedGrid"></div>
+      </section>
+
+      <section class="screen" id="collectionsScreen" aria-labelledby="collectionsHeading">
+        <div class="page-heading"><div><p class="eyebrow">SORTED BY YOUR NEXT ADVENTURE</p><h1 id="collectionsHeading">Trip <em>collections.</em></h1><p class="subheading">Keep ideas together by country, city or trip.</p></div><button class="primary-button compact" id="newCollectionBtn">＋ New collection</button></div>
+        <div class="collections-grid" id="collectionsGrid"></div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button class="nav-item active" data-screen="mapScreen"><span>⌖</span><small>Map</small></button>
+      <button class="nav-item" data-screen="savedScreen"><span>▤</span><small>Saved</small></button>
+      <button class="nav-item" data-screen="collectionsScreen"><span>▦</span><small>Trips</small></button>
+      <button class="nav-item nav-import" id="navImportBtn"><span>＋</span><small>Import</small></button>
+    </nav>
+  </div>
+
+  <!-- Add place modal -->
+  <div class="modal-backdrop" id="placeModal" aria-hidden="true">
+    <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="placeModalTitle">
+      <div class="modal-header"><div><p class="eyebrow">ADD TO YOUR PLACEBOOK</p><h2 id="placeModalTitle">Save a place</h2></div><button class="close-button" data-close="placeModal" aria-label="Close">×</button></div>
+      <form id="placeForm">
+        <label>Place name<input id="placeName" required placeholder="e.g. Café de Jaren" /></label>
+        <div class="form-row"><label>City or area<input id="placeCity" placeholder="e.g. Amsterdam" /></label><label>Category<select id="placeCategory"><option value="restaurant">Restaurant</option><option value="cafe">Café</option><option value="attraction">Attraction</option><option value="shop">Shop</option><option value="hotel">Hotel</option><option value="other">Other</option></select></label></div>
+        <label>Trip collection<select id="placeCollection"></select></label>
+        <label>Notes <span class="optional">optional</span><textarea id="placeNotes" rows="2" placeholder="What caught your eye?"></textarea></label>
+        <label>Instagram Reel link <span class="optional">optional</span><input id="placeSource" type="url" placeholder="https://www.instagram.com/reel/..." /></label>
+        <div class="modal-actions"><button type="button" class="outline-button" data-close="placeModal">Cancel</button><button type="submit" class="primary-button">Find on map <span>→</span></button></div>
+      </form>
+      <div id="manualResults" class="geocode-results"></div>
+    </section>
+  </div>
+
+  <!-- Reel importer -->
+  <div class="modal-backdrop" id="importModal" aria-hidden="true">
+    <section class="modal-card import-card" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+      <div class="modal-header"><div><p class="eyebrow">FROM YOUR INSTAGRAM FINDS</p><h2 id="importModalTitle">Bring a Reel here.</h2><p class="modal-intro">Paste the link. We'll read any public caption we can access, then help match the places to real map locations.</p></div><button class="close-button" data-close="importModal" aria-label="Close">×</button></div>
+      <form id="importForm" class="import-form">
+        <div class="paste-row"><input id="reelUrl" type="url" placeholder="Paste Instagram Reel link" autocomplete="url" /><button type="button" class="paste-button" id="pasteBtn">Paste</button></div>
+        <button type="submit" class="primary-button full" id="readReelBtn">✦ Read this Reel</button>
+      </form>
+      <div class="import-status" id="importStatus" aria-live="polite"></div>
+      <div class="caption-area" id="captionArea" hidden>
+        <label for="captionText">Reel caption or text <span class="optional">Edit or paste it here if needed</span></label>
+        <textarea id="captionText" rows="4" placeholder="Paste the Reel caption, or any text mentioning the places…"></textarea>
+        <div class="extract-row"><p id="aiHint">Place extraction works best when the caption mentions names or locations.</p><button class="outline-button" id="extractPlacesBtn" type="button">Find places <span>→</span></button></div>
+      </div>
+      <div id="candidateList" class="candidate-list"></div>
+      <div class="modal-bottom-note"><span>ⓘ</span><p>Private or restricted Reels may not expose captions. We never access your Instagram account or download the video. You can paste the caption or add a place manually.</p></div>
+    </section>
+  </div>
+
+  <!-- Collection modal -->
+  <div class="modal-backdrop" id="collectionModal" aria-hidden="true">
+    <section class="modal-card narrow-modal" role="dialog" aria-modal="true" aria-labelledby="collectionModalTitle">
+      <div class="modal-header"><div><p class="eyebrow">MAKE A LITTLE LIST</p><h2 id="collectionModalTitle">New collection</h2></div><button class="close-button" data-close="collectionModal" aria-label="Close">×</button></div>
+      <form id="collectionForm"><label>Collection name<input id="collectionName" required placeholder="e.g. Weekend in Kyoto" /></label><div class="modal-actions"><button type="button" class="outline-button" data-close="collectionModal">Cancel</button><button type="submit" class="primary-button">Create collection</button></div></form>
+    </section>
+  </div>
+
+  <!-- Place detail -->
+  <div class="modal-backdrop" id="detailModal" aria-hidden="true">
+    <section class="modal-card narrow-modal" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+      <div class="modal-header"><div><p class="eyebrow" id="detailCategory">SAVED PLACE</p><h2 id="detailTitle">Place name</h2></div><button class="close-button" data-close="detailModal" aria-label="Close">×</button></div>
+      <p class="detail-address" id="detailAddress"></p><p class="detail-notes" id="detailNotes"></p>
+      <div class="detail-meta" id="detailCollection"></div>
+      <div class="detail-actions"><a class="outline-button" id="directionsLink" target="_blank" rel="noopener">↗ Directions</a><a class="outline-button" id="sourceLink" target="_blank" rel="noopener">◎ Original Reel</a><button class="outline-button danger-button" id="deletePlaceBtn">Remove</button></div>
+    </section>
+  </div>
+
+  <!-- Settings / backup -->
+  <div class="modal-backdrop" id="settingsModal" aria-hidden="true">
+    <section class="modal-card narrow-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-header"><div><p class="eyebrow">YOUR DATA, YOUR CALL</p><h2 id="settingsTitle">Settings & backup</h2></div><button class="close-button" data-close="settingsModal" aria-label="Close">×</button></div>
+      <p class="settings-copy">Your saved places currently live on this device and browser. Export a backup to move them to another device.</p>
+      <div class="settings-actions"><button class="outline-button full" id="settingsExportBtn">⇧ Export places (.json)</button><label class="outline-button full import-backup">＋ Import backup<input type="file" id="backupInput" accept="application/json,.json" hidden /></label></div>
+      <p class="settings-footnote">Map search uses OpenStreetMap's public geocoding service. The map uses OpenStreetMap tiles.</p>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
