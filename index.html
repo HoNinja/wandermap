@@ -19,9 +19,13 @@
         <span class="brand-mark">✳</span>
         <span><strong>WanderMap</strong><small>little finds, one map</small></span>
       </a>
+      <span id="activeMapLabel" class="visually-hidden">My places</span>
       <div class="top-actions">
+        <select id="mapSelect" class="map-select" aria-label="Choose a map" disabled><option>This device</option></select>
+        <button class="icon-button" id="newMapBtn" title="Create a new map" aria-label="Create a new map" disabled>＋</button>
+        <button class="icon-button" id="shareMapBtn" title="Share this map" aria-label="Share this map" disabled>↗</button>
         <button class="icon-button" id="exportBtn" title="Export backup" aria-label="Export backup">⇧</button>
-        <button class="avatar" id="settingsBtn" title="Settings" aria-label="Settings">W</button>
+        <button class="avatar" id="settingsBtn" title="Account and settings" aria-label="Account and settings">W</button>
       </div>
     </header>
 
@@ -32,6 +36,7 @@
             <p class="eyebrow">YOUR PERSONAL PLACEBOOK</p>
             <h1 id="mapHeading">The world, <em>saved.</em></h1>
             <p class="subheading">Every place you spot in a Reel, ready for later.</p>
+            <p class="cloud-line" id="cloudStatus">Local mode · Connect Firebase to sync your maps between devices.</p>
           </div>
           <button class="primary-button compact" id="openImportBtn"><span>＋</span> Import Reel</button>
         </div>
@@ -94,7 +99,7 @@
         <label>Trip collection<select id="placeCollection"></select></label>
         <label>Notes <span class="optional">optional</span><textarea id="placeNotes" rows="2" placeholder="What caught your eye?"></textarea></label>
         <label>Instagram Reel link <span class="optional">optional</span><input id="placeSource" type="url" placeholder="https://www.instagram.com/reel/..." /></label>
-        <div class="modal-actions"><button type="button" class="outline-button" data-close="placeModal">Cancel</button><button type="submit" class="primary-button">Find on map <span>→</span></button></div>
+        <div class="modal-actions"><button type="button" class="outline-button" data-close="placeModal">Cancel</button><button type="submit" class="primary-button" id="placeSubmitBtn">Find on map →</button></div>
       </form>
       <div id="manualResults" class="geocode-results"></div>
     </section>
@@ -133,7 +138,7 @@
       <div class="modal-header"><div><p class="eyebrow" id="detailCategory">SAVED PLACE</p><h2 id="detailTitle">Place name</h2></div><button class="close-button" data-close="detailModal" aria-label="Close">×</button></div>
       <p class="detail-address" id="detailAddress"></p><p class="detail-notes" id="detailNotes"></p>
       <div class="detail-meta" id="detailCollection"></div>
-      <div class="detail-actions"><a class="outline-button" id="directionsLink" target="_blank" rel="noopener">↗ Directions</a><a class="outline-button" id="sourceLink" target="_blank" rel="noopener">◎ Original Reel</a><button class="outline-button danger-button" id="deletePlaceBtn">Remove</button></div>
+      <div class="detail-actions"><a class="outline-button" id="directionsLink" target="_blank" rel="noopener">↗ Directions</a><a class="outline-button" id="sourceLink" target="_blank" rel="noopener">◎ Original Reel</a><button class="outline-button" id="editPlaceBtn">Edit</button><button class="outline-button danger-button" id="deletePlaceBtn">Remove</button></div>
     </section>
   </div>
 
@@ -141,14 +146,36 @@
   <div class="modal-backdrop" id="settingsModal" aria-hidden="true">
     <section class="modal-card narrow-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <div class="modal-header"><div><p class="eyebrow">YOUR DATA, YOUR CALL</p><h2 id="settingsTitle">Settings & backup</h2></div><button class="close-button" data-close="settingsModal" aria-label="Close">×</button></div>
-      <p class="settings-copy">Your saved places currently live on this device and browser. Export a backup to move them to another device.</p>
+      <div class="account-panel">
+        <p id="accountStatus" class="account-status">Firebase is not configured yet.</p>
+        <button class="primary-button full" id="signInBtn">Continue with Google</button>
+        <button class="outline-button full" id="signOutBtn" hidden>Sign out</button>
+      </div>
       <div class="settings-actions"><button class="outline-button full" id="settingsExportBtn">⇧ Export places (.json)</button><label class="outline-button full import-backup">＋ Import backup<input type="file" id="backupInput" accept="application/json,.json" hidden /></label></div>
-      <p class="settings-footnote">Map search uses OpenStreetMap's public geocoding service. The map uses OpenStreetMap tiles.</p>
+      <p class="settings-footnote">Your map data is stored in Cloud Firestore when signed in. Place photos are not uploaded in this version. Map search uses OpenStreetMap.</p>
+    </section>
+  </div>
+
+
+  <!-- Shared map and member permissions -->
+  <div class="modal-backdrop" id="shareModal" aria-hidden="true">
+    <section class="modal-card narrow-modal" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+      <div class="modal-header"><div><p class="eyebrow">PLAN TOGETHER</p><h2 id="shareTitle">Share this map</h2><p class="modal-intro" id="shareMapName">My travel map</p></div><button class="close-button" data-close="shareModal" aria-label="Close">×</button></div>
+      <p class="settings-copy" id="sharePermissionNote">Invite someone to this map.</p>
+      <div class="invite-controls">
+        <label>Give them access<select id="shareRole"><option value="editor">Can edit · add, change and remove places</option><option value="viewer">Can view · read-only access</option></select></label>
+        <button class="primary-button full" id="createInviteBtn">Create invitation link</button>
+      </div>
+      <div id="inviteLinkWrap" class="invite-link-wrap" hidden>
+        <label for="inviteLink">Share this link · expires in 7 days</label>
+        <div class="invite-link-row"><input id="inviteLink" type="text" readonly /><button class="outline-button" id="copyInviteBtn">Copy</button></div>
+      </div>
+      <div class="member-section"><div class="member-heading"><h3>People with access</h3><span>Live list</span></div><div id="memberList" class="member-list"><p class="empty-list">Loading members…</p></div></div>
     </section>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <script src="/app.js"></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

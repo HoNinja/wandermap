@@ -1,0 +1,149 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function mapDoc(mapId) {
+      return /databases/$(database)/documents/maps/$(mapId);
+    }
+
+    function memberDoc(mapId, userId) {
+      return /databases/$(database)/documents/maps/$(mapId)/members/$(userId);
+    }
+
+    function inviteDoc(mapId, inviteToken) {
+      return /databases/$(database)/documents/maps/$(mapId)/invites/$(inviteToken);
+    }
+
+    function isMember(mapId) {
+      return signedIn() && exists(memberDoc(mapId, request.auth.uid));
+    }
+
+    function memberRole(mapId) {
+      return get(memberDoc(mapId, request.auth.uid)).data.role;
+    }
+
+    function canEdit(mapId) {
+      return isMember(mapId) && memberRole(mapId) in ['owner', 'editor'];
+    }
+
+    function isOwner(mapId) {
+      return isMember(mapId)
+        && memberRole(mapId) == 'owner'
+        && get(mapDoc(mapId)).data.ownerId == request.auth.uid;
+    }
+
+    match /maps/{mapId} {
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.mapName is string;
+      allow get, list: if isMember(mapId);
+      allow update: if isOwner(mapId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mapName', 'updatedAt']);
+      allow delete: if false;
+
+      match /members/{memberUid} {
+        allow get, list: if isMember(mapId);
+
+        // The owner membership is created atomically with the map document.
+        // Other memberships can only be created with a valid invitation link.
+        allow create: if signedIn()
+          && memberUid == request.auth.uid
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.role in ['owner', 'editor', 'viewer']
+          && (
+            (
+              request.resource.data.role == 'owner'
+              && getAfter(mapDoc(mapId)).data.ownerId == request.auth.uid
+            )
+            ||
+            (
+              request.resource.data.role in ['editor', 'viewer']
+              && request.resource.data.inviteToken is string
+              && exists(inviteDoc(mapId, request.resource.data.inviteToken))
+              && get(inviteDoc(mapId, request.resource.data.inviteToken)).data.role == request.resource.data.role
+              && get(inviteDoc(mapId, request.resource.data.inviteToken)).data.expiresAt > request.time
+            )
+          );
+
+        allow update: if isOwner(mapId)
+          && memberUid != get(mapDoc(mapId)).data.ownerId
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.role in ['editor', 'viewer']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt']);
+
+        allow delete: if isOwner(mapId)
+          && memberUid != get(mapDoc(mapId)).data.ownerId;
+      }
+
+      match /places/{placeId} {
+        allow read: if isMember(mapId);
+        allow create, update: if canEdit(mapId)
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 180
+          && request.resource.data.category is string
+          && request.resource.data.lat is number
+          && request.resource.data.lng is number
+          && request.resource.data.keys().hasOnly([
+            'id', 'name', 'category', 'address', 'lat', 'lng', 'collection',
+            'notes', 'sourceUrl', 'createdAt', 'updatedAt'
+          ]);
+        allow delete: if canEdit(mapId);
+      }
+
+      match /collections/{collectionId} {
+        allow read: if isMember(mapId);
+        allow create, update: if canEdit(mapId)
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 100
+          && request.resource.data.keys().hasOnly(['name', 'createdAt', 'updatedAt']);
+        allow delete: if canEdit(mapId);
+      }
+
+      match /invites/{inviteToken} {
+        // Tokens are high-entropy link secrets. Only direct gets are allowed; listing is denied.
+        allow get: if signedIn();
+        allow list: if false;
+        allow create: if isOwner(mapId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.role in ['editor', 'viewer']
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt > request.time
+          && request.resource.data.mapId == mapId;
+        allow update: if false;
+        allow delete: if isOwner(mapId);
+      }
+    }
+
+    // A small per-user index lets the app list maps without exposing other users' data.
+    match /users/{userId}/mapMemberships/{mapId} {
+      allow get, list: if signedIn() && request.auth.uid == userId;
+
+      allow create, update: if signedIn()
+        && request.resource.data.uid == userId
+        && request.resource.data.mapId == mapId
+        && (
+          (
+            request.auth.uid == userId
+            && existsAfter(memberDoc(mapId, userId))
+            && getAfter(memberDoc(mapId, userId)).data.role == request.resource.data.role
+          )
+          ||
+          (
+            isOwner(mapId)
+            && existsAfter(memberDoc(mapId, userId))
+            && getAfter(memberDoc(mapId, userId)).data.role == request.resource.data.role
+          )
+        );
+
+      allow delete: if signedIn()
+        && !existsAfter(memberDoc(mapId, userId))
+        && (request.auth.uid == userId || isOwner(mapId));
+    }
+  }
+}

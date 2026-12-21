@@ -1,58 +1,133 @@
-# WanderMap — save places from travel Reels
+# WanderMap — cloud maps and shared travel bookmarks
 
-A mobile-first installable web app (PWA) for collecting restaurants, cafés, attractions and other places on a personal map.
+WanderMap is a mobile-first installable web app for saving restaurants, cafés, attractions and other places found in travel Reels. This version adds Google sign-in, Cloud Firestore sync, multiple maps, invitation links and owner/editor/viewer permissions.
 
-## Included in this first build
+## What's included
 
-- Interactive map with category pins and saved-place list.
-- Import flow for public Instagram Reel / post / video URLs.
-- Netlify Function that asks Meta's public Instagram oEmbed endpoint for embed information and any caption text included in the returned embed HTML.
-- Optional AI extraction of place names from available caption text (requires an OpenAI API key in Netlify environment variables).
-- Human confirmation of each geocoded result before saving.
-- Manual place search, notes, trip collections, duplicate checks, directions, and original Reel links.
-- Local browser storage plus JSON backup export/import.
-- Android PWA share target (when supported by the browser/launcher). iPhone users can copy the Reel link and paste it into WanderMap.
+- Interactive map with category pins, saved-place list and trip collections.
+- Instagram Reel import using the included Netlify Function; Instagram caption access is best-effort.
+- Manual place search, notes, original Reel links, duplicate checks and Google Maps directions.
+- Firebase Authentication with Google sign-in.
+- Cloud Firestore storage and real-time updates across signed-in devices.
+- Multiple cloud maps per account.
+- Shareable invitation links (valid for 7 days).
+- Three access levels:
+  - **Owner:** can edit the map, invite people, change member access and remove members.
+  - **Editor:** can add, edit and remove places and create trip collections.
+  - **Viewer:** can view the map and places but cannot change them.
+- Local browser cache and JSON export/import backup.
+
+## Firebase setup
+
+### Important: keep WanderMap separate from your Kabuki tracker
+
+The simplest and safest setup is to create a **separate Firebase project for WanderMap**. Firestore security rules apply to the whole Firebase project's database. Do not paste this project's `firestore.rules` over the rules used by your Kabuki tracker. If you deliberately use the same Firebase project, merge the WanderMap rule blocks into the existing rules instead of replacing them.
+
+### 1. Create a Firebase project and web app
+
+1. Open the [Firebase Console](https://console.firebase.google.com/) and create a project named `WanderMap` (or another name you prefer).
+2. In Project settings, add a **Web app**. You can call it `WanderMap web`.
+3. Copy the Firebase web configuration object shown for that app.
+4. Open `firebase-config.js` in this project and replace the example values with the values from your web app.
+
+The web config is expected to be visible to website visitors. It is not a service-account key or a private server credential. The Firestore security rules are what protect map data. Never put a Firebase service-account JSON file or private key in this website repository.
+
+### 2. Enable Google sign-in
+
+1. In Firebase Console, open **Authentication**.
+2. Choose **Get started** if needed.
+3. Open **Sign-in method** and enable **Google**.
+4. Save the provider settings.
+
+### 3. Create the Firestore database
+
+1. Open **Firestore Database** in Firebase Console.
+2. Choose **Create database**.
+3. Start in production mode.
+4. Choose a database region close to where you and your collaborators are likely to use the app.
+
+### 4. Publish the security rules
+
+1. Open Firestore Database → **Rules**.
+2. Copy the contents of `firestore.rules` into the rules editor.
+3. Publish the rules.
+
+These rules enforce membership and roles in Firestore itself. Do not replace them with a rule such as `allow read, write: if true;`.
+
+### 5. Add your Netlify domain to Firebase Authentication
+
+1. Deploy WanderMap to Netlify (steps below).
+2. In Firebase Authentication settings, open **Authorized domains**.
+3. Add your Netlify hostname, for example `your-site-name.netlify.app`.
+4. Also add any custom domain you use for the app.
+
+Firebase's default authorised domains may already include localhost for development. Add the deployed hostname before testing Google sign-in on your phone.
+
+## Publish to Netlify using GitHub
+
+1. Unzip the WanderMap project.
+2. Upload the contents of the `wandermap-app` folder to a new GitHub repository.
+3. In Netlify, choose **Add new site → Import an existing project** and connect the repository.
+4. Set the build command to empty / none and the publish directory to `.`.
+5. Deploy. The included `netlify.toml` configures the `netlify/functions` directory for Reel importing.
+6. Add your Netlify domain to Firebase Authentication's authorised domains as described above.
+
+After changing `firebase-config.js`, commit and push that file; Netlify will redeploy automatically when connected to GitHub.
+
+## First launch and local data migration
+
+1. Open your deployed WanderMap website.
+2. Open Settings and choose **Continue with Google**.
+3. If this account has no WanderMap maps yet, the app creates a first cloud map. Existing places saved locally in that browser are copied into this first map.
+4. Open the app on another device and sign in with the same Google account. Your maps and places will sync from Firestore.
+
+The first migration is performed once per signed-in account. Keep a JSON backup before switching to the cloud version, just in case.
+
+## Share a map
+
+1. Select the map you want to share using the map selector in the top bar.
+2. Choose the share icon.
+3. Select **Can edit** or **Can view**, then create an invitation link.
+4. Send that link to the other person. They open it, sign in with Google, and join the map.
+5. The owner can change a member between Editor and Viewer or remove them from the map in the sharing panel.
+
+Invitation links expire after 7 days. A link can be used by more than one person until it expires. Anyone who receives the link can join using their own Google account, so only send it to people you intend to invite.
+
+## Cloud data model
+
+- `maps/{mapId}` stores map details and the owner.
+- `maps/{mapId}/members/{uid}` stores each member's role.
+- `maps/{mapId}/places/{placeId}` stores saved place records.
+- `maps/{mapId}/collections/{collectionId}` stores trip collections.
+- `maps/{mapId}/invites/{token}` stores expiring invitation-link records.
+- `users/{uid}/mapMemberships/{mapId}` is a private index of maps visible to that user.
+
+## Storage note
+
+WanderMap stores place records, map coordinates, notes, Reel URLs, collection names and sharing permissions in **Cloud Firestore**. This build does not upload photo or video files, so Firebase Cloud Storage is not required yet. If photo uploads are added later, use Firebase Storage with its own access rules; do not make an uploaded photo bucket public by default.
+
+## Reel import and privacy
+
+- WanderMap does not ask for Instagram credentials, access private accounts or download Reel videos.
+- The Netlify Function requests public embed information from Meta. That does not guarantee a caption or transcript.
+- If `OPENAI_API_KEY` is configured in Netlify, any available or user-pasted caption text sent for extraction is passed to the OpenAI API.
+- Geocoding sends the place search term to Nominatim / OpenStreetMap. Confirm the correct branch and location before saving.
+- Firestore rules restrict map reads and writes to authenticated map members and enforce the Owner / Editor / Viewer roles.
 
 ## Run locally
 
-The front-end can be previewed with any local static server, but Reel importing needs the Netlify Function. The easiest complete local preview is:
-
-1. Install Node.js and Netlify CLI.
-2. In this folder, run `npx netlify dev`.
-3. Open the local URL printed by Netlify CLI.
-
-No build command or npm dependencies are required for the function.
-
-## Deploy to Netlify
-
-1. Put the contents of this folder in a new GitHub repository.
-2. In Netlify, choose **Add new site → Import an existing project** and connect that repository.
-3. Set the build command to empty / none and the publish directory to `.`. The included `netlify.toml` already declares the functions folder.
-4. Deploy. The Netlify Function is needed for Reel caption import; a static drag-and-drop deploy will not run the function.
-5. In Netlify site settings → Environment variables, optionally add `OPENAI_API_KEY`. You may also set `OPENAI_MODEL` (default: `gpt-4.1-mini`). Redeploy after setting variables.
-
-The AI option only extracts places that are actually mentioned in available caption text. It cannot reliably identify places shown only visually or spoken in the Reel when no transcript is provided. If caption text is unavailable, paste the caption or place names manually.
-
-## Install on your phone
-
-- **iPhone:** open the deployed HTTPS site in Safari → Share → Add to Home Screen. To import, copy the Reel link in Instagram, open WanderMap, tap Import and Paste.
-- **Android:** install the site from Chrome. Supported Android launchers may list WanderMap in the share menu for URLs shared from Instagram.
-
-## Data and privacy
-
-- Saved places and collections are stored in the browser's local storage on that device. They are not synced to another device in this version. Use Export / Import backup to move data.
-- When importing a Reel, the URL is sent to the Netlify Function, which requests public embed data from Meta. If `OPENAI_API_KEY` is configured, the returned/pasted caption text is sent to the OpenAI API for place-name extraction.
-- Geocoding sends the search term (place name and optionally city) to Nominatim / OpenStreetMap. Confirm the result before saving.
-- The app does not ask for Instagram credentials, access private accounts, or download Reel videos.
+The front-end can be previewed with any local static server. For the Netlify Function, install Node.js and Netlify CLI, then run `npx netlify dev` in this folder. Configure Firebase first and add `localhost` as an authorised domain if it is not already present.
 
 ## Known limitations
 
-- Meta oEmbed can return embed HTML, but it does not guarantee a full caption, transcript, on-screen text, tagged locations or all places appearing in a Reel. Private, removed, age-restricted or otherwise unavailable content may not return details.
-- Place extraction is a suggestion, not proof. Verify the city/branch in the result list before saving.
-- iOS web apps do not currently provide the same general share-target integration that supported Android PWAs do, so the iPhone flow is copy/paste.
-- This version stores data locally in one browser. Cloud sync / account login can be added in a later version.
+- iPhone users still copy a Reel link in Instagram and paste it into WanderMap; Android PWA share-target support depends on browser/launcher support.
+- Public Reel captions are not always available, and video-only places cannot be reliably extracted from a link by itself.
+- Invitation links are bearer links: anyone who gets the link can join with the permission level selected until the 7-day expiry. The owner can remove members afterwards.
+- Cloud Firestore provides the cloud database and real-time sync. This app currently does not use Firebase Storage for uploaded media.
 
 ## Tech notes
 
-- Leaflet 1.9.4 for maps, OpenStreetMap for tiles, Nominatim for geocoding.
+- Firebase JavaScript modular SDK 13.5.1, loaded from Google's CDN.
+- Leaflet 1.9.4 for maps; OpenStreetMap for tiles and Nominatim for geocoding.
+- Netlify Functions for public Reel import assistance.
 - No analytics or tracking scripts are included.
