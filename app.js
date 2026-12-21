@@ -333,26 +333,63 @@ document.getElementById('pasteBtn').addEventListener('click', async () => {
   try { document.getElementById('reelUrl').value = await navigator.clipboard.readText(); }
   catch { document.getElementById('reelUrl').focus(); toast('Tap and hold the box, then choose Paste.'); }
 });
+async function reelApiHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  if (user && typeof user.getIdToken === 'function') headers.Authorization = `Bearer ${await user.getIdToken()}`;
+  return headers;
+}
+function waitForReelImport(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+async function requestReelImport(url, status) {
+  const response = await fetch('/api/import-reel', {
+    method: 'POST', headers: await reelApiHeaders(), body: JSON.stringify({ url })
+  });
+  let data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Could not start Reel import.');
+
+  // Video retrieval can take longer than one Netlify request. Poll the protected status endpoint.
+  if (data.status === 'processing' && data.runId) {
+    for (let attempt = 0; attempt < 90; attempt++) {
+      status.textContent = attempt < 8
+        ? 'Retrieving the public Reel video and audio transcript…'
+        : 'The extractor is still working. Checking again for the video and transcript…';
+      await waitForReelImport(2500);
+      const poll = await fetch(`/api/import-reel-status?runId=${encodeURIComponent(data.runId)}`, {
+        headers: await reelApiHeaders()
+      });
+      data = await poll.json().catch(() => ({}));
+      if (!poll.ok) throw new Error(data.error || 'Could not check the Reel analysis status.');
+      if (data.status === 'complete') return data;
+      if (data.status === 'failed') throw new Error(data.error || 'The Reel could not be analysed.');
+    }
+    throw new Error('This Reel is taking longer than expected. Try again later, or paste its caption manually.');
+  }
+  return data;
+}
 document.getElementById('importForm').addEventListener('submit', async event => {
   event.preventDefault();
   const url = document.getElementById('reelUrl').value.trim();
   const status = document.getElementById('importStatus'), button = document.getElementById('readReelBtn');
   if (!isInstagramUrl(url)) { status.textContent = 'Please paste a valid public Instagram Reel, post or video link.'; status.className = 'import-status error'; return; }
-  currentReelUrl = url; button.disabled = true; button.textContent = 'Reading public Reel info…';
-  status.className = 'import-status'; status.textContent = 'Checking whether Instagram makes a caption available…';
+  currentReelUrl = url; button.disabled = true; button.textContent = 'Analysing Reel…';
+  status.className = 'import-status'; status.textContent = 'Checking the public caption first…';
   try {
-    const response = await fetch('/api/import-reel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
-    if (!response.ok) throw new Error('Reel reader is not configured on this host yet.');
-    const data = await response.json();
-    document.getElementById('captionArea').hidden = false; document.getElementById('captionText').value = data.captionText || '';
-    if (data.captionText) status.textContent = 'Caption text found. Check it below, then find the places mentioned.';
-    else status.textContent = data.warning || 'Instagram did not provide caption text for this link. Paste the Reel caption or place names below.';
-    if (data.places?.length) { renderCandidates(data.places,url); status.textContent = `Found ${data.places.length} possible place${data.places.length===1?'':'s'}. Check each map match before saving.`; }
-    if (!data.aiEnabled) document.getElementById('aiHint').textContent = 'Automatic name extraction is not enabled on this site yet. You can paste place names below, one per line.';
-  } catch {
-    document.getElementById('captionArea').hidden = false; status.className = 'import-status error';
-    status.textContent = 'Could not read the public caption automatically. Paste the Reel caption or place names below; you can still save the places.';
-    document.getElementById('aiHint').textContent = 'The importer is available once the Netlify function is deployed. You can still add places manually.';
+    const data = await requestReelImport(url, status);
+    document.getElementById('captionArea').hidden = false;
+    document.getElementById('captionText').value = data.captionText || '';
+    if (data.places?.length) {
+      renderCandidates(data.places, url);
+      const source = data.videoAnalyzed ? 'video, audio and visible text' : data.transcriptAvailable ? 'audio transcript and caption' : data.extractionSource || 'caption';
+      status.textContent = `Found ${data.places.length} possible place${data.places.length === 1 ? '' : 's'} from the ${source}. Check each map match before saving.${data.warning ? ` ${data.warning}` : ''}`;
+    } else {
+      status.textContent = data.warning || 'No clear place names were identified. You can paste the caption or place names below.';
+      status.className = data.warning ? 'import-status' : 'import-status error';
+    }
+    if (!data.aiEnabled) document.getElementById('aiHint').textContent = 'Automatic analysis is not configured yet. You can still paste place names below, one per line.';
+  } catch (error) {
+    document.getElementById('captionArea').hidden = false;
+    status.className = 'import-status error';
+    status.textContent = error.message || 'Could not analyse this Reel. Paste its caption or add places manually.';
+    document.getElementById('aiHint').textContent = 'Automatic Reel analysis needs Google sign-in and the optional provider keys in Netlify. You can still add places manually.';
   } finally { button.disabled = false; button.innerHTML = '✦ Read this Reel'; }
 });
 function fallbackCandidates(text) {
@@ -372,7 +409,7 @@ document.getElementById('extractPlacesBtn').addEventListener('click', async () =
   if (!text) { toast('Paste the caption or place names first.'); return; }
   const status = document.getElementById('importStatus'); status.className = 'import-status'; status.textContent = 'Looking for place names…';
   try {
-    const response = await fetch('/api/import-reel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({captionText:text})});
+    const response = await fetch('/api/import-reel',{method:'POST',headers:await reelApiHeaders(),body:JSON.stringify({captionText:text})});
     if (response.ok) {
       const data = await response.json();
       if (data.places?.length) { renderCandidates(data.places,currentReelUrl); status.textContent = `Found ${data.places.length} possible places. Choose the correct map match for each.`; return; }

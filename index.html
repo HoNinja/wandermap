@@ -108,7 +108,7 @@
   <!-- Reel importer -->
   <div class="modal-backdrop" id="importModal" aria-hidden="true">
     <section class="modal-card import-card" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
-      <div class="modal-header"><div><p class="eyebrow">FROM YOUR INSTAGRAM FINDS</p><h2 id="importModalTitle">Bring a Reel here.</h2><p class="modal-intro">Paste the link. We'll read any public caption we can access, then help match the places to real map locations.</p></div><button class="close-button" data-close="importModal" aria-label="Close">×</button></div>
+      <div class="modal-header"><div><p class="eyebrow">FROM YOUR INSTAGRAM FINDS</p><h2 id="importModalTitle">Bring a Reel here.</h2><p class="modal-intro">Paste the link. We'll check the caption first, then—when enabled—retrieve the public Reel video and analyse its speech and on-screen place names.</p></div><button class="close-button" data-close="importModal" aria-label="Close">×</button></div>
       <form id="importForm" class="import-form">
         <div class="paste-row"><input id="reelUrl" type="url" placeholder="Paste Instagram Reel link" autocomplete="url" /><button type="button" class="paste-button" id="pasteBtn">Paste</button></div>
         <button type="submit" class="primary-button full" id="readReelBtn">✦ Read this Reel</button>
@@ -120,7 +120,7 @@
         <div class="extract-row"><p id="aiHint">Place extraction works best when the caption mentions names or locations.</p><button class="outline-button" id="extractPlacesBtn" type="button">Find places <span>→</span></button></div>
       </div>
       <div id="candidateList" class="candidate-list"></div>
-      <div class="modal-bottom-note"><span>ⓘ</span><p>Private or restricted Reels may not expose captions. We never access your Instagram account or download the video. You can paste the caption or add a place manually.</p></div>
+      <div class="modal-bottom-note"><span>ⓘ</span><p>Automatic video analysis requires Google sign-in plus Apify and Gemini keys configured by the site owner. Only publicly accessible Reels can be processed; no Instagram password or session cookie is used. Retrieved video is processed temporarily and is not saved to your map. You can always paste a caption or add a place manually.</p></div>
     </section>
   </div>
 

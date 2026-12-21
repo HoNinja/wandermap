@@ -7,3 +7,9 @@
   to = "/.netlify/functions/import-reel"
   status = 200
   force = true
+
+[[redirects]]
+  from = "/api/import-reel-status"
+  to = "/.netlify/functions/import-reel-status"
+  status = 200
+  force = true
