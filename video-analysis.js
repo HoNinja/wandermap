@@ -237,7 +237,9 @@ async function transcribeVideoAudio(blob, onProgress) {
 export async function analyzeVideoFile(file, options = {}) {
   const onProgress = options.onProgress;
   const language = ['eng', 'eng+jpn', 'eng+chi_sim', 'eng+kor'].includes(options.ocrLanguage) ? options.ocrLanguage : 'eng';
-  if (!(file instanceof File) || !file.type.startsWith('video/')) throw new Error('Choose a video file to analyse.');
+  const extension = String(file?.name || '').split('.').pop().toLowerCase();
+  const supportedExtension = ['mp4', 'mov', 'm4v', 'webm'].includes(extension);
+  if (!(file instanceof File) || !(file.type.startsWith('video/') || supportedExtension)) throw new Error('Choose an MP4, MOV, M4V or WebM video file.');
   if (file.size > MAX_VIDEO_BYTES) throw new Error('This video is larger than 120 MB. Choose a smaller file.');
   const objectUrl = URL.createObjectURL(file);
   const video = document.createElement('video');
@@ -246,11 +248,13 @@ export async function analyzeVideoFile(file, options = {}) {
   video.src = objectUrl;
   try {
     progress(onProgress, 'load', 'Opening your video on this device…');
+    // Register the metadata listener before starting playback to avoid a fast-load race.
+    const metadataReady = waitForMediaEvent(video, 'loadedmetadata', 'This video could not be opened. Try an MP4 or MOV file.');
     // Begin local audio capture immediately from the Analyse button gesture.
     const audioCapturePromise = captureVideoAudio(video, onProgress)
       .then(blob => ({ blob }))
       .catch(error => ({ error }));
-    await waitForMediaEvent(video, 'loadedmetadata', 'This video could not be opened. Try an MP4 or MOV file.');
+    await metadataReady;
     if (!Number.isFinite(video.duration) || video.duration <= 0) throw new Error('The selected video has no readable duration.');
     const audioCapture = await audioCapturePromise;
     let transcript = '';
