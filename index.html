@@ -114,13 +114,31 @@
         <button type="submit" class="primary-button full" id="readReelBtn">✦ Read this Reel</button>
       </form>
       <div class="import-status" id="importStatus" aria-live="polite"></div>
+      <section class="video-analysis-panel" id="videoAnalysisPanel">
+        <p class="video-analysis-title">Or analyse a video already on your device</p>
+        <p class="video-analysis-copy">Choose a video file you have access to. WanderMap reads selected frames and audio locally in your browser; the video itself is not uploaded.</p>
+        <label class="video-file-label" for="reelVideoFile">Choose a video
+          <input id="reelVideoFile" type="file" accept="video/*,.mp4,.mov,.m4v,.webm" />
+        </label>
+        <label class="video-language-label" for="ocrLanguage">On-screen text language
+          <select id="ocrLanguage">
+            <option value="eng">English</option>
+            <option value="eng+jpn">English + Japanese</option>
+            <option value="eng+chi_sim">English + Simplified Chinese</option>
+            <option value="eng+kor">English + Korean</option>
+          </select>
+        </label>
+        <button type="button" class="primary-button full" id="analyseVideoBtn" disabled>Analyse video on this device</button>
+        <div class="video-progress-track" id="videoProgressTrack" hidden><div id="videoProgressBar"></div></div>
+        <p class="video-analysis-status" id="videoAnalysisStatus" aria-live="polite">First use downloads OCR and speech-recognition models. Processing speed depends on your device.</p>
+      </section>
       <div class="caption-area" id="captionArea" hidden>
-        <label for="captionText">Reel caption or text <span class="optional">Edit or paste it here if needed</span></label>
+        <label for="captionText">Caption, transcript or text read from the video <span class="optional">You can edit the extracted text</span></label>
         <textarea id="captionText" rows="4" placeholder="Paste the Reel caption, or any text mentioning the places…"></textarea>
         <div class="extract-row"><p id="aiHint">Place extraction works best when the caption mentions names or locations.</p><button class="outline-button" id="extractPlacesBtn" type="button">Find places <span>→</span></button></div>
       </div>
       <div id="candidateList" class="candidate-list"></div>
-      <div class="modal-bottom-note"><span>ⓘ</span><p>Automatic video analysis requires Google sign-in plus Apify and Gemini keys configured by the site owner. Only publicly accessible Reels can be processed; no Instagram password or session cookie is used. Retrieved video is processed temporarily and is not saved to your map. You can always paste a caption or add a place manually.</p></div>
+      <div class="modal-bottom-note"><span>ⓘ</span><p>A Reel link may not expose the actual video or caption. When that happens, select a video file already available to you. OCR and speech recognition run on your device; small model files are downloaded from public CDNs the first time. The video file is not sent to WanderMap. Confirm every suggested place before saving.</p></div>
     </section>
   </div>
 
