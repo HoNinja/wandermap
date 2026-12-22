@@ -1,6 +1,6 @@
 /* WanderMap — cloud-synced placebook with shared maps and role-based access. */
 import { firebaseConfigured, auth, db, fb } from './firebase.js';
-import { analyzeVideoFile, analyzeImageFiles } from './video-analysis.js';
+import { analyzeVideoFile, analyzeImageFiles } from './video-analysis.js?v=20261222-trad-ocr';
 
 const STORE_KEY = 'wandermap_places_v1';
 const COLLECTION_KEY = 'wandermap_collections_v1';

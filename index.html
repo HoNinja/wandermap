@@ -9,7 +9,7 @@
   <link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/assets/icon-192.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles.css?v=20261222-trad-ocr" />
   <title>WanderMap</title>
 </head>
 <body>
@@ -123,9 +123,9 @@
         <label class="screenshot-language-label" for="ocrLanguage">Screenshot text language
           <select id="ocrLanguage">
             <option value="eng">English</option>
+            <option value="eng+chi_tra">English + Traditional Chinese (繁體中文)</option>
             <option value="eng+jpn">English + Japanese</option>
             <option value="eng+chi_sim">English + Simplified Chinese</option>
-            <option value="eng+chi_tra">English + Traditional Chinese</option>
             <option value="eng+kor">English + Korean</option>
           </select>
         </label>
@@ -204,6 +204,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <script type="module" src="/app.js"></script>
+  <script type="module" src="/app.js?v=20261222-trad-ocr"></script>
 </body>
 </html>
