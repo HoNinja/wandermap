@@ -120,7 +120,7 @@ When the public link does not provide enough detail, choose a video file already
 
 - The selected video file is processed in the browser. WanderMap does not upload the video to Netlify, Firebase, or a third-party video extractor.
 - The OCR library, language data and speech model are downloaded from public CDNs the first time and cached by the browser. The video itself stays on the device.
-- Video size limit: 120 MB. Duration limit: 10 minutes. Audio transcription is limited to the first 2 minutes in this version.
+- Video file size limit: 120 MB. The analyser samples eight frames across the clip; audio transcription is limited to the first 2 minutes.
 - OCR language choices are English, English + Japanese, English + Simplified Chinese, and English + Korean. Speech recognition uses a multilingual Whisper model.
 - Local speech transcription requires browser audio capture and WebAssembly or WebGPU support. Some mobile browsers may not support all audio operations; if transcription is unavailable, the OCR text can still be reviewed.
 - Processing can be slow on older phones. Keep the app open while analysis runs.
