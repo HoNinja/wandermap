@@ -1,5 +1,6 @@
 /* WanderMap — cloud-synced placebook with shared maps and role-based access. */
 import { firebaseConfigured, auth, db, fb } from './firebase.js';
+import { analyzeVideoFile } from './video-analysis.js';
 
 const STORE_KEY = 'wandermap_places_v1';
 const COLLECTION_KEY = 'wandermap_collections_v1';
@@ -327,12 +328,67 @@ function openImport() {
   if (!canEdit()) { toast('You have view-only access to this map.'); return; }
   document.getElementById('importForm').reset(); document.getElementById('captionArea').hidden = true;
   document.getElementById('captionText').value = ''; document.getElementById('candidateList').innerHTML = '';
-  document.getElementById('importStatus').textContent = ''; currentReelUrl = ''; openModal('importModal');
+  document.getElementById('importStatus').textContent = ''; currentReelUrl = '';
+  document.getElementById('videoAnalysisPanel').hidden = false;
+  document.getElementById('reelVideoFile').value = '';
+  document.getElementById('analyseVideoBtn').disabled = true;
+  document.getElementById('videoAnalysisStatus').textContent = 'First use downloads OCR and speech-recognition models. Processing speed depends on your device.';
+  document.getElementById('videoProgressTrack').hidden = true;
+  document.getElementById('videoProgressBar').style.width = '0%';
+  openModal('importModal');
 }
 document.getElementById('pasteBtn').addEventListener('click', async () => {
   try { document.getElementById('reelUrl').value = await navigator.clipboard.readText(); }
   catch { document.getElementById('reelUrl').focus(); toast('Tap and hold the box, then choose Paste.'); }
 });
+document.getElementById('reelVideoFile').addEventListener('change', event => {
+  const file = event.target.files?.[0];
+  const button = document.getElementById('analyseVideoBtn');
+  button.disabled = !file;
+  document.getElementById('videoAnalysisStatus').textContent = file
+    ? `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB. Ready for on-device analysis.`
+    : 'Choose a video file to begin.';
+});
+document.getElementById('analyseVideoBtn').addEventListener('click', async () => {
+  const file = document.getElementById('reelVideoFile').files?.[0];
+  if (!file) { toast('Choose a video file first.'); return; }
+  const button = document.getElementById('analyseVideoBtn');
+  const status = document.getElementById('videoAnalysisStatus');
+  const progressTrack = document.getElementById('videoProgressTrack');
+  const progressBar = document.getElementById('videoProgressBar');
+  button.disabled = true; button.textContent = 'Analysing on this device…';
+  progressTrack.hidden = false; progressBar.style.width = '4%';
+  status.textContent = 'Starting local video analysis…';
+  try {
+    const result = await analyzeVideoFile(file, {
+      ocrLanguage: document.getElementById('ocrLanguage').value,
+      onProgress: update => {
+        status.textContent = update.message;
+        if (update.percent !== null && update.percent !== undefined) progressBar.style.width = `${Math.max(4, Math.min(100, update.percent))}%`;
+      }
+    });
+    const textParts = [];
+    const caption = document.getElementById('captionText').value.trim();
+    if (caption) textParts.push('Caption:\n' + caption);
+    if (result.visibleText) textParts.push('ON-SCREEN TEXT (OCR):\n' + result.visibleText);
+    if (result.transcript) textParts.push('SPOKEN TRANSCRIPT:\n' + result.transcript);
+    const combined = textParts.join('\n\n');
+    if (!combined.trim()) throw new Error(result.warning || 'No readable text or speech was found in this video.');
+    document.getElementById('captionArea').hidden = false;
+    document.getElementById('captionText').value = combined;
+    const suggestions = fallbackCandidates(combined);
+    if (suggestions.length) renderCandidates(suggestions, currentReelUrl);
+    status.textContent = `Finished local analysis. Read ${result.visibleText ? 'on-screen text' : 'no clear on-screen text'} and ${result.transcript ? 'speech' : 'no clear speech'}.${result.warning ? ' ' + result.warning : ''} Review the extracted text and confirm any map matches below.`;
+    progressBar.style.width = '100%';
+  } catch (error) {
+    status.textContent = error.message || 'Could not analyse this video on this device.';
+    toast('Video analysis could not finish.');
+  } finally {
+    button.disabled = !document.getElementById('reelVideoFile').files?.[0];
+    button.textContent = 'Analyse video on this device';
+  }
+});
+function updateProgressPlaceholder() {}
 async function reelApiHeaders() {
   const headers = { 'Content-Type': 'application/json' };
   if (user && typeof user.getIdToken === 'function') headers.Authorization = `Bearer ${await user.getIdToken()}`;
@@ -378,24 +434,45 @@ document.getElementById('importForm').addEventListener('submit', async event => 
     document.getElementById('captionText').value = data.captionText || '';
     if (data.places?.length) {
       renderCandidates(data.places, url);
-      const source = data.videoAnalyzed ? 'video, audio and visible text' : data.transcriptAvailable ? 'audio transcript and caption' : data.extractionSource || 'caption';
-      status.textContent = `Found ${data.places.length} possible place${data.places.length === 1 ? '' : 's'} from the ${source}. Check each map match before saving.${data.warning ? ` ${data.warning}` : ''}`;
+      status.textContent = `Found ${data.places.length} possible place${data.places.length === 1 ? '' : 's'} from the available public caption. Check each map match before saving.`;
+      document.getElementById('videoAnalysisPanel').hidden = true;
     } else {
-      status.textContent = data.warning || 'No clear place names were identified. You can paste the caption or place names below.';
-      status.className = data.warning ? 'import-status' : 'import-status error';
+      status.textContent = data.warning || 'Instagram did not provide enough Reel information. Choose a video file below to analyse its audio and on-screen text on this device.';
+      status.className = 'import-status';
+      document.getElementById('videoAnalysisPanel').hidden = false;
     }
-    if (!data.aiEnabled) document.getElementById('aiHint').textContent = 'Automatic analysis is not configured yet. You can still paste place names below, one per line.';
+    document.getElementById('aiHint').textContent = 'Place suggestions are generated from the extracted text on this device. Check each suggested map result before saving.';
   } catch (error) {
     document.getElementById('captionArea').hidden = false;
     status.className = 'import-status error';
     status.textContent = error.message || 'Could not analyse this Reel. Paste its caption or add places manually.';
-    document.getElementById('aiHint').textContent = 'Automatic Reel analysis needs Google sign-in and the optional provider keys in Netlify. You can still add places manually.';
+    document.getElementById('aiHint').textContent = 'You can choose a video file below for local OCR and speech recognition, or paste its caption manually.';
   } finally { button.disabled = false; button.innerHTML = '✦ Read this Reel'; }
 });
 function fallbackCandidates(text) {
-  return text.split(/\n|[,;•|]+/).map(value => value.replace(/^\s*[-–—#•]+\s*/,'').replace(/https?:\/\/\S+/g,'').trim())
-    .filter(value => value.length >= 3 && value.length <= 75 && !/^(@|follow|subscribe|save this|like and)/i.test(value))
-    .slice(0,12).map(name => ({name,city:'',category:guessCategory(name)}));
+  const source = String(text || '').replace(/https?:\/\/\S+/g, ' ');
+  const candidates = [];
+  const seen = new Set();
+  const add = (value, context = '') => {
+    const name = value.replace(/^["'“”‘’#@\s]+|["'“”‘’\s.,!?;:]+$/g, '').replace(/\s+/g, ' ').trim();
+    const key = norm(name);
+    if (name.length < 3 || name.length > 65 || !key || seen.has(key)) return;
+    if (/^(caption|on screen text|spoken transcript|today|today we|follow|subscribe|save this|like and|share this|link in bio|watch till|part \d+)$/i.test(name)) return;
+    if (/^(the|this|that|there|here|we|you|i|it|and|but|so|because|for|with|from|about)\b/i.test(name) && name.split(' ').length <= 3) return;
+    seen.add(key);
+    candidates.push({name,city:'',category:guessCategory(name),context:context.slice(0,160)});
+  };
+  const patterns = [
+    /\b(?:try|visit|visited|explore|check out|checked out|go to|went to|stop by|stopped by|eat at|ate at|dine at|stay at|book at|recommend(?:ed)?|must[- ]visit)\s+(?:the\s+)?([\p{Lu}\p{N}][\p{L}\p{N}&'’.-]*(?:\s+[\p{L}\p{N}&'’.-]+){0,5})/gu,
+    /\b(?:restaurant|cafe|café|hotel|market|museum|temple|park|beach|palace|castle|mall|bakery|shop)\s+(?:called\s+|named\s+)?([\p{Lu}\p{N}][\p{L}\p{N}&'’.-]*(?:\s+[\p{L}\p{N}&'’.-]+){0,4})/giu
+  ];
+  for (const match of source.matchAll(patterns[0])) add(match[1], match[0]);
+  for (const match of source.matchAll(patterns[1])) add(match[1], match[0]);
+  const lines = source.split(/\n|[•|]+/).map(line => line.replace(/^\s*(caption|on-screen text \(ocr\)|spoken transcript)\s*:\s*/i,'').replace(/^\s*[-–—#•]+\s*/,'').trim());
+  for (const line of lines) {
+    if (line.length >= 3 && line.length <= 65 && !/[.!?]/.test(line)) add(line);
+  }
+  return candidates.slice(0,15);
 }
 function guessCategory(value) {
   const text = value.toLowerCase();
@@ -404,20 +481,13 @@ function guessCategory(value) {
   if (/museum|temple|park|beach|palace|castle|viewpoint|tower|garden|attraction/.test(text)) return 'attraction';
   return 'other';
 }
-document.getElementById('extractPlacesBtn').addEventListener('click', async () => {
+document.getElementById('extractPlacesBtn').addEventListener('click', () => {
   const text = document.getElementById('captionText').value.trim();
-  if (!text) { toast('Paste the caption or place names first.'); return; }
-  const status = document.getElementById('importStatus'); status.className = 'import-status'; status.textContent = 'Looking for place names…';
-  try {
-    const response = await fetch('/api/import-reel',{method:'POST',headers:await reelApiHeaders(),body:JSON.stringify({captionText:text})});
-    if (response.ok) {
-      const data = await response.json();
-      if (data.places?.length) { renderCandidates(data.places,currentReelUrl); status.textContent = `Found ${data.places.length} possible places. Choose the correct map match for each.`; return; }
-    }
-  } catch {}
+  if (!text) { toast('Paste the caption or analyse a video first.'); return; }
+  const status = document.getElementById('importStatus'); status.className = 'import-status'; status.textContent = 'Finding possible place names from the extracted text…';
   const candidates = fallbackCandidates(text);
-  if (!candidates.length) { status.textContent = 'No obvious place names found. Add a place by name instead.'; return; }
-  renderCandidates(candidates,currentReelUrl); status.textContent = 'Possible names are shown below. These are text suggestions, not verified places — check each one.';
+  if (!candidates.length) { status.textContent = 'No obvious place names were detected. You can still use Add place to search manually.'; return; }
+  renderCandidates(candidates,currentReelUrl); status.textContent = `Found ${candidates.length} text suggestions. These are not verified places; choose the correct map match for each.`;
 });
 function renderCandidates(candidates,sourceUrl) {
   const host = document.getElementById('candidateList'); host.innerHTML = '';
