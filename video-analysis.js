@@ -351,7 +351,7 @@ export async function analyzeImageFiles(fileList, options = {}) {
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
         const result = await worker.recognize(canvas);
         const text = String(result?.data?.text || '').trim();
-        if (text) output.push(`SCREENSHOT: ${file.name}\\n${text}`);
+        if (text) output.push(`SCREENSHOT: ${file.name}\n${text}`);
       } finally {
         if (image && typeof image.close === 'function') image.close();
         if (canvas) { canvas.width = 0; canvas.height = 0; }
@@ -361,5 +361,5 @@ export async function analyzeImageFiles(fileList, options = {}) {
     await worker.terminate();
   }
   progress(onProgress, 'complete', 'Screenshot text recognition finished.', 100);
-  return output.join('\\n\\n');
+  return output.join('\n\n');
 }

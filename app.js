@@ -373,7 +373,7 @@ document.getElementById('reelScreenshotFiles').addEventListener('change', async 
     });
     if (!extracted.trim()) throw new Error('No readable text was found in these screenshots. Try a clearer image or paste the caption.');
     const textarea = document.getElementById('captionText');
-    const combined = [textarea.value.trim(), extracted].filter(Boolean).join('\\n\\n');
+    const combined = [textarea.value.trim(), extracted].filter(Boolean).join('\n\n');
     textarea.value = combined;
     document.getElementById('captionArea').hidden = false;
     const suggestions = fallbackCandidates(combined);
