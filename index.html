@@ -108,19 +108,19 @@
   <!-- Reel importer -->
   <div class="modal-backdrop" id="importModal" aria-hidden="true">
     <section class="modal-card import-card" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
-      <div class="modal-header"><div><p class="eyebrow">FROM YOUR INSTAGRAM FINDS</p><h2 id="importModalTitle">Bring a Reel here.</h2><p class="modal-intro">Paste the link to check public information. If Instagram does not expose enough detail, choose a video file already on your device for local text and speech analysis.</p></div><button class="close-button" data-close="importModal" aria-label="Close">×</button></div>
+      <div class="modal-header"><div><p class="eyebrow">FROM YOUR INSTAGRAM FINDS</p><h2 id="importModalTitle">Bring a Reel here.</h2><p class="modal-intro">Paste a Reel link, upload screenshots of the Reel or its caption, or paste caption text. Screenshot text recognition and place suggestions run locally in your browser.</p></div><button class="close-button" data-close="importModal" aria-label="Close">×</button></div>
       <form id="importForm" class="import-form">
         <div class="paste-row"><input id="reelUrl" type="url" placeholder="Paste Instagram Reel link" autocomplete="url" /><button type="button" class="paste-button" id="pasteBtn">Paste</button></div>
         <button type="submit" class="primary-button full" id="readReelBtn">✦ Read this Reel</button>
       </form>
       <div class="import-status" id="importStatus" aria-live="polite"></div>
-      <section class="video-analysis-panel" id="videoAnalysisPanel">
-        <p class="video-analysis-title">Or analyse a video already on your device</p>
-        <p class="video-analysis-copy">Choose a video file you have access to. WanderMap reads selected frames and audio locally in your browser; the video itself is not uploaded.</p>
-        <label class="video-file-label" for="reelVideoFile">Choose a video
-          <input id="reelVideoFile" type="file" accept="video/*,.mp4,.mov,.m4v,.webm" />
+      <section class="screenshot-analysis-panel" id="screenshotAnalysisPanel">
+        <p class="screenshot-analysis-title">Analyse Reel or caption screenshots</p>
+        <p class="screenshot-analysis-copy">Choose up to 8 screenshots. WanderMap reads visible text on this device and starts suggesting places automatically. PNG, JPG and WebP work best.</p>
+        <label class="screenshot-file-label" for="reelScreenshotFiles">Choose screenshots
+          <input id="reelScreenshotFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple />
         </label>
-        <label class="video-language-label" for="ocrLanguage">On-screen text language
+        <label class="screenshot-language-label" for="ocrLanguage">Screenshot text language
           <select id="ocrLanguage">
             <option value="eng">English</option>
             <option value="eng+jpn">English + Japanese</option>
@@ -128,17 +128,26 @@
             <option value="eng+kor">English + Korean</option>
           </select>
         </label>
+        <div class="image-progress-track" id="imageProgressTrack" hidden><div id="imageProgressBar"></div></div>
+        <p class="screenshot-analysis-status" id="imageAnalysisStatus" aria-live="polite">Select a screenshot to start on-device text recognition.</p>
+      </section>
+      <section class="video-analysis-panel" id="videoAnalysisPanel">
+        <p class="video-analysis-title">Or analyse a video already on your device</p>
+        <p class="video-analysis-copy">Choose a video file you have access to. WanderMap reads selected frames and audio locally in your browser; the video itself is not uploaded.</p>
+        <label class="video-file-label" for="reelVideoFile">Choose a video
+          <input id="reelVideoFile" type="file" accept="video/*,.mp4,.mov,.m4v,.webm" />
+        </label>
         <button type="button" class="primary-button full" id="analyseVideoBtn" disabled>Analyse video on this device</button>
         <div class="video-progress-track" id="videoProgressTrack" hidden><div id="videoProgressBar"></div></div>
         <p class="video-analysis-status" id="videoAnalysisStatus" aria-live="polite">First use downloads OCR and speech-recognition models. Processing speed depends on your device.</p>
       </section>
-      <div class="caption-area" id="captionArea" hidden>
-        <label for="captionText">Caption, transcript or text read from the video <span class="optional">You can edit the extracted text</span></label>
-        <textarea id="captionText" rows="4" placeholder="Paste the Reel caption, or any text mentioning the places…"></textarea>
+      <div class="caption-area" id="captionArea">
+        <label for="captionText">Paste a Reel caption or review extracted screenshot text <span class="optional">You can edit the text before finding places</span></label>
+        <textarea id="captionText" rows="4" placeholder="Paste the Reel caption here, or upload screenshots above…"></textarea>
         <div class="extract-row"><p id="aiHint">Place extraction works best when the caption mentions names or locations.</p><button class="outline-button" id="extractPlacesBtn" type="button">Find places <span>→</span></button></div>
       </div>
       <div id="candidateList" class="candidate-list"></div>
-      <div class="modal-bottom-note"><span>ⓘ</span><p>A Reel link may not expose the actual video or caption. When that happens, select a video file already available to you. OCR and speech recognition run on your device; small model files are downloaded from public CDNs the first time. The video file is not sent to WanderMap. Confirm every suggested place before saving.</p></div>
+      <div class="modal-bottom-note"><span>ⓘ</span><p>You can paste a caption or upload screenshots of a Reel or its caption. Screenshot OCR and optional video OCR/speech recognition run on your device; model files are downloaded from public CDNs the first time. Images and videos are not uploaded to WanderMap. Confirm every suggested place before saving.</p></div>
     </section>
   </div>
 

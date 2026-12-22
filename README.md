@@ -147,3 +147,14 @@ The front-end can be previewed with any local static server. For the Netlify Fun
 - Leaflet 1.9.4 for maps; OpenStreetMap for tiles and Nominatim for geocoding.
 - Netlify Functions for public Reel retrieval, asynchronous job status and AI-assisted place extraction. Firebase ID tokens are verified before paid provider calls.
 - No analytics or tracking scripts are included.
+
+
+## Screenshot and caption import
+
+The Reel importer also accepts screenshots and pasted captions:
+- Upload up to eight PNG, JPG or WebP screenshots from a Reel, its caption, location tags or visible venue signs. Text recognition starts automatically after selection.
+- Screenshot OCR runs in the browser with the same Tesseract.js engine used by the video analyser. Images are resized in memory for recognition and are not uploaded to Netlify, Firebase or a third-party service.
+- Choose English, English + Japanese, English + Simplified Chinese, or English + Korean for screenshot text recognition.
+- Paste a caption directly into the editable caption box and choose **Find places** to review text suggestions.
+- Up to eight screenshots can be processed at once, with a 20 MB per-image limit and a 60 MB combined limit. HEIC screenshots may need conversion to PNG or JPG first.
+- Extracted text and detected names are suggestions, not confirmed places. Use **Find map match** to verify the correct business or attraction before saving it with the original Reel link.

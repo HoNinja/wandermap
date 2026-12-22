@@ -1,6 +1,6 @@
 /* WanderMap — cloud-synced placebook with shared maps and role-based access. */
 import { firebaseConfigured, auth, db, fb } from './firebase.js';
-import { analyzeVideoFile } from './video-analysis.js';
+import { analyzeVideoFile, analyzeImageFiles } from './video-analysis.js';
 
 const STORE_KEY = 'wandermap_places_v1';
 const COLLECTION_KEY = 'wandermap_collections_v1';
@@ -326,9 +326,13 @@ function isInstagramUrl(value) {
 }
 function openImport() {
   if (!canEdit()) { toast('You have view-only access to this map.'); return; }
-  document.getElementById('importForm').reset(); document.getElementById('captionArea').hidden = true;
+  document.getElementById('importForm').reset(); document.getElementById('captionArea').hidden = false;
   document.getElementById('captionText').value = ''; document.getElementById('candidateList').innerHTML = '';
   document.getElementById('importStatus').textContent = ''; currentReelUrl = '';
+  document.getElementById('reelScreenshotFiles').value = '';
+  document.getElementById('imageProgressTrack').hidden = true;
+  document.getElementById('imageProgressBar').style.width = '0%';
+  document.getElementById('imageAnalysisStatus').textContent = 'Select a screenshot to start on-device text recognition.';
   document.getElementById('videoAnalysisPanel').hidden = false;
   document.getElementById('reelVideoFile').value = '';
   document.getElementById('analyseVideoBtn').disabled = true;
@@ -340,6 +344,55 @@ function openImport() {
 document.getElementById('pasteBtn').addEventListener('click', async () => {
   try { document.getElementById('reelUrl').value = await navigator.clipboard.readText(); }
   catch { document.getElementById('reelUrl').focus(); toast('Tap and hold the box, then choose Paste.'); }
+});
+document.getElementById('reelScreenshotFiles').addEventListener('change', async event => {
+  const files = Array.from(event.target.files || []);
+  if (!files.length) return;
+  const enteredUrl = document.getElementById('reelUrl').value.trim();
+  if (enteredUrl && !isInstagramUrl(enteredUrl)) {
+    document.getElementById('imageAnalysisStatus').textContent = 'The optional Reel link is not a valid Instagram link. The screenshots can still be analysed.';
+  } else if (enteredUrl) {
+    currentReelUrl = enteredUrl;
+  }
+  const status = document.getElementById('imageAnalysisStatus');
+  const progressTrack = document.getElementById('imageProgressTrack');
+  const progressBar = document.getElementById('imageProgressBar');
+  const input = document.getElementById('reelScreenshotFiles');
+  progressTrack.hidden = false;
+  progressBar.style.width = '3%';
+  status.textContent = `Preparing to read ${files.length} screenshot${files.length === 1 ? '' : 's'} on this device…`;
+  try {
+    const extracted = await analyzeImageFiles(files, {
+      ocrLanguage: document.getElementById('ocrLanguage').value,
+      onProgress: update => {
+        status.textContent = update.message;
+        if (update.percent !== null && update.percent !== undefined) {
+          progressBar.style.width = `${Math.max(3, Math.min(100, update.percent))}%`;
+        }
+      }
+    });
+    if (!extracted.trim()) throw new Error('No readable text was found in these screenshots. Try a clearer image or paste the caption.');
+    const textarea = document.getElementById('captionText');
+    const combined = [textarea.value.trim(), extracted].filter(Boolean).join('\\n\\n');
+    textarea.value = combined;
+    document.getElementById('captionArea').hidden = false;
+    const suggestions = fallbackCandidates(combined);
+    if (suggestions.length) {
+      renderCandidates(suggestions, currentReelUrl);
+      status.textContent = `Read text from ${files.length} screenshot${files.length === 1 ? '' : 's'} and found ${suggestions.length} possible place name${suggestions.length === 1 ? '' : 's'}. Check each map match below.`;
+      document.getElementById('importStatus').className = 'import-status';
+      document.getElementById('importStatus').textContent = 'Screenshot reading is complete. These are suggestions, not verified locations.';
+    } else {
+      status.textContent = 'Screenshot reading is complete, but no clear place names were detected. Review or edit the extracted text below, then choose Find places.';
+    }
+    progressBar.style.width = '100%';
+  } catch (error) {
+    status.textContent = error.message || 'Could not read these screenshots on this device.';
+    progressBar.style.width = '0%';
+  } finally {
+    // Clearing the picker allows the same screenshot to be selected again after correcting a language choice.
+    input.value = '';
+  }
 });
 document.getElementById('reelVideoFile').addEventListener('change', event => {
   const file = event.target.files?.[0];
@@ -463,8 +516,10 @@ function guessCategory(value) {
 }
 document.getElementById('extractPlacesBtn').addEventListener('click', () => {
   const text = document.getElementById('captionText').value.trim();
-  if (!text) { toast('Paste the caption or analyse a video first.'); return; }
-  const status = document.getElementById('importStatus'); status.className = 'import-status'; status.textContent = 'Finding possible place names from the extracted text…';
+  if (!text) { toast('Paste the caption or upload a screenshot first.'); return; }
+  const enteredUrl = document.getElementById('reelUrl').value.trim();
+  if (enteredUrl && isInstagramUrl(enteredUrl)) currentReelUrl = enteredUrl;
+  const status = document.getElementById('importStatus'); status.className = 'import-status'; status.textContent = 'Finding possible place names from the text…';
   const candidates = fallbackCandidates(text);
   if (!candidates.length) { status.textContent = 'No obvious place names were detected. You can still use Add place to search manually.'; return; }
   renderCandidates(candidates,currentReelUrl); status.textContent = `Found ${candidates.length} text suggestions. These are not verified places; choose the correct map match for each.`;
