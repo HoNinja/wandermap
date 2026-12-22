@@ -409,7 +409,7 @@ document.getElementById('importForm').addEventListener('submit', async event => 
   currentReelUrl = url; button.disabled = true; button.textContent = 'Analysing Reel…';
   status.className = 'import-status'; status.textContent = 'Checking the public caption first…';
   try {
-    const data = await requestReelImport(url, status);
+    const data = await requestReelImport(url);
     document.getElementById('captionArea').hidden = false;
     document.getElementById('captionText').value = data.captionText || '';
     if (data.places?.length) {
