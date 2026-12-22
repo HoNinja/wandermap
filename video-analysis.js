@@ -203,7 +203,7 @@ async function getTranscriber(onProgress) {
     }};
     if (navigator.gpu) {
       try {
-        return await pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny', { ...options, device: 'webgpu' });
+        return await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', { ...options, device: 'webgpu' });
       } catch (error) {
         progress(onProgress, 'model', 'GPU speech recognition is unavailable. Switching to the slower CPU mode…');
       }
@@ -248,9 +248,10 @@ export async function analyzeVideoFile(file, options = {}) {
     await waitForMediaEvent(video, 'loadedmetadata', 'This video could not be opened. Try an MP4 or MOV file.');
     if (!Number.isFinite(video.duration) || video.duration <= 0) throw new Error('The selected video has no readable duration.');
     if (video.duration > 600) throw new Error('This video is longer than 10 minutes. Please choose a shorter clip.');
-    const visibleText = await readVideoFrames(video, language, onProgress).catch(error => {
-      return '';
-    });
+    let visibleText = '';
+    let visualWarning = '';
+    try { visibleText = await readVideoFrames(video, language, onProgress); }
+    catch (error) { visualWarning = error.message || 'On-screen text recognition was unavailable.'; }
     let transcript = '';
     let audioWarning = '';
     if (video.duration > MAX_AUDIO_SECONDS) {
@@ -267,7 +268,7 @@ export async function analyzeVideoFile(file, options = {}) {
       visibleText,
       durationSeconds: Math.round(video.duration),
       framesRead: visibleText ? 8 : 0,
-      warning: audioWarning.trim()
+      warning: [visualWarning, audioWarning].filter(Boolean).join(' ')
     };
   } finally {
     video.pause();
