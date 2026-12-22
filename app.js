@@ -388,37 +388,17 @@ document.getElementById('analyseVideoBtn').addEventListener('click', async () =>
     button.textContent = 'Analyse video on this device';
   }
 });
-function updateProgressPlaceholder() {}
 async function reelApiHeaders() {
   const headers = { 'Content-Type': 'application/json' };
   if (user && typeof user.getIdToken === 'function') headers.Authorization = `Bearer ${await user.getIdToken()}`;
   return headers;
 }
-function waitForReelImport(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
-async function requestReelImport(url, status) {
+async function requestReelImport(url) {
   const response = await fetch('/api/import-reel', {
     method: 'POST', headers: await reelApiHeaders(), body: JSON.stringify({ url })
   });
-  let data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Could not start Reel import.');
-
-  // Video retrieval can take longer than one Netlify request. Poll the protected status endpoint.
-  if (data.status === 'processing' && data.runId) {
-    for (let attempt = 0; attempt < 90; attempt++) {
-      status.textContent = attempt < 8
-        ? 'Retrieving the public Reel video and audio transcript…'
-        : 'The extractor is still working. Checking again for the video and transcript…';
-      await waitForReelImport(2500);
-      const poll = await fetch(`/api/import-reel-status?runId=${encodeURIComponent(data.runId)}`, {
-        headers: await reelApiHeaders()
-      });
-      data = await poll.json().catch(() => ({}));
-      if (!poll.ok) throw new Error(data.error || 'Could not check the Reel analysis status.');
-      if (data.status === 'complete') return data;
-      if (data.status === 'failed') throw new Error(data.error || 'The Reel could not be analysed.');
-    }
-    throw new Error('This Reel is taking longer than expected. Try again later, or paste its caption manually.');
-  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Could not check public Reel information.');
   return data;
 }
 document.getElementById('importForm').addEventListener('submit', async event => {
