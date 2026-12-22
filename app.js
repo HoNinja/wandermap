@@ -394,6 +394,25 @@ document.getElementById('reelScreenshotFiles').addEventListener('change', async 
     input.value = '';
   }
 });
+document.getElementById('captionText').addEventListener('paste', () => {
+  // Read after the browser has inserted the clipboard text into the textarea.
+  setTimeout(() => {
+    const text = document.getElementById('captionText').value.trim();
+    if (!text) return;
+    const enteredUrl = document.getElementById('reelUrl').value.trim();
+    if (enteredUrl && isInstagramUrl(enteredUrl)) currentReelUrl = enteredUrl;
+    const candidates = fallbackCandidates(text);
+    const status = document.getElementById('importStatus');
+    status.className = 'import-status';
+    if (!candidates.length) {
+      document.getElementById('candidateList').innerHTML = '';
+      status.textContent = 'Caption pasted. No obvious place names were detected; review the text or choose Find places after editing.';
+      return;
+    }
+    renderCandidates(candidates, currentReelUrl);
+    status.textContent = `Analysed the pasted caption and found ${candidates.length} possible place suggestion${candidates.length === 1 ? '' : 's'}. Verify each map match before saving.`;
+  }, 0);
+});
 document.getElementById('reelVideoFile').addEventListener('change', event => {
   const file = event.target.files?.[0];
   const button = document.getElementById('analyseVideoBtn');
@@ -501,7 +520,9 @@ function fallbackCandidates(text) {
   ];
   for (const match of source.matchAll(patterns[0])) add(match[1], match[0]);
   for (const match of source.matchAll(patterns[1])) add(match[1], match[0]);
-  const lines = source.split(/\n|[•|]+/).map(line => line.replace(/^\s*(caption|on-screen text \(ocr\)|spoken transcript)\s*:\s*/i,'').replace(/^\s*[-–—#•]+\s*/,'').trim());
+  const lines = source.split(/\n|[•|]+/)
+    .filter(line => !/^\s*screenshot\s*:/i.test(line))
+    .map(line => line.replace(/^\s*(caption|on-screen text \(ocr\)|spoken transcript)\s*:\s*/i,'').replace(/^\s*[-–—#•]+\s*/,'').trim());
   for (const line of lines) {
     if (line.length >= 3 && line.length <= 65 && !/[.!?]/.test(line)) add(line);
   }
