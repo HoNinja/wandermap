@@ -236,7 +236,7 @@ async function transcribeVideoAudio(blob, onProgress) {
 
 export async function analyzeVideoFile(file, options = {}) {
   const onProgress = options.onProgress;
-  const language = ['eng', 'eng+jpn', 'eng+chi_sim', 'eng+kor'].includes(options.ocrLanguage) ? options.ocrLanguage : 'eng';
+  const language = ['eng', 'eng+jpn', 'eng+chi_sim', 'eng+chi_tra', 'eng+kor'].includes(options.ocrLanguage) ? options.ocrLanguage : 'eng';
   const extension = String(file?.name || '').split('.').pop().toLowerCase();
   const supportedExtension = ['mp4', 'mov', 'm4v', 'webm'].includes(extension);
   if (!(file instanceof File) || !(file.type.startsWith('video/') || supportedExtension)) throw new Error('Choose an MP4, MOV, M4V or WebM video file.');
@@ -315,7 +315,7 @@ async function decodeLocalImage(file) {
 export async function analyzeImageFiles(fileList, options = {}) {
   const files = Array.from(fileList || []);
   const onProgress = options.onProgress;
-  const language = ['eng', 'eng+jpn', 'eng+chi_sim', 'eng+kor'].includes(options.ocrLanguage) ? options.ocrLanguage : 'eng';
+  const language = ['eng', 'eng+jpn', 'eng+chi_sim', 'eng+chi_tra', 'eng+kor'].includes(options.ocrLanguage) ? options.ocrLanguage : 'eng';
   if (!files.length) throw new Error('Choose at least one screenshot.');
   if (files.length > MAX_SCREENSHOT_FILES) throw new Error('Choose no more than 8 screenshots at once.');
   let totalBytes = 0;
