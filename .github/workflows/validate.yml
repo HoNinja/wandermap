@@ -1,0 +1,22 @@
+name: Validate WanderMap
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --experimental-default-type=module --check app.js
+          node --experimental-default-type=module --check video-analysis.js
+          node --check lib/reel-utils.mjs
+          node --check netlify/functions/import-reel.mjs
+      - name: Run importer tests
+        run: node --test tests/reel-utils.test.mjs
