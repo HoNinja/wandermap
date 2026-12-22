@@ -122,7 +122,6 @@ async function captureVideoAudio(video, onProgress) {
   let destination;
   let silence;
   try {
-    await audioContext.resume();
     source = audioContext.createMediaElementSource(video);
     destination = audioContext.createMediaStreamDestination();
     silence = audioContext.createGain();
@@ -141,8 +140,10 @@ async function captureVideoAudio(video, onProgress) {
     });
 
     progress(onProgress, 'audio', 'Listening to the video for speech…');
-    video.currentTime = 0;
     recorder.start(1000);
+    // Start playback before any awaited work so mobile browsers can treat it as
+    // part of the user's Analyse button gesture.
+    const resumePromise = audioContext.resume().catch(() => {});
     const playbackFinished = new Promise((resolve, reject) => {
       const finish = () => {
         clearTimeout(limitTimer);
@@ -159,7 +160,7 @@ async function captureVideoAudio(video, onProgress) {
         reject(new Error('Could not play the selected video to capture its audio: ' + error.message));
       });
     });
-    await playbackFinished;
+    await Promise.all([resumePromise, playbackFinished]);
     const blob = await stopped;
     video.pause();
     if (!blob.size) throw new Error('No audio track was detected in this video.');
@@ -245,24 +246,28 @@ export async function analyzeVideoFile(file, options = {}) {
   video.src = objectUrl;
   try {
     progress(onProgress, 'load', 'Opening your video on this device…');
+    // Begin local audio capture immediately from the Analyse button gesture.
+    const audioCapturePromise = captureVideoAudio(video, onProgress)
+      .then(blob => ({ blob }))
+      .catch(error => ({ error }));
     await waitForMediaEvent(video, 'loadedmetadata', 'This video could not be opened. Try an MP4 or MOV file.');
     if (!Number.isFinite(video.duration) || video.duration <= 0) throw new Error('The selected video has no readable duration.');
     if (video.duration > 600) throw new Error('This video is longer than 10 minutes. Please choose a shorter clip.');
-    let visibleText = '';
-    let visualWarning = '';
-    try { visibleText = await readVideoFrames(video, language, onProgress); }
-    catch (error) { visualWarning = error.message || 'On-screen text recognition was unavailable.'; }
+    const audioCapture = await audioCapturePromise;
     let transcript = '';
     let audioWarning = '';
     if (video.duration > MAX_AUDIO_SECONDS) {
       audioWarning = 'Only the first two minutes of audio are transcribed in this version. ';
     }
-    try {
-      const audioBlob = await captureVideoAudio(video, onProgress);
-      transcript = await transcribeVideoAudio(audioBlob, onProgress);
-    } catch (error) {
-      audioWarning += error.message || 'Speech transcription was unavailable.';
+    if (audioCapture.error) audioWarning += audioCapture.error.message || 'Speech transcription was unavailable.';
+    else {
+      try { transcript = await transcribeVideoAudio(audioCapture.blob, onProgress); }
+      catch (error) { audioWarning += error.message || 'Speech transcription was unavailable.'; }
     }
+    let visibleText = '';
+    let visualWarning = '';
+    try { visibleText = await readVideoFrames(video, language, onProgress); }
+    catch (error) { visualWarning = error.message || 'On-screen text recognition was unavailable.'; }
     return {
       transcript,
       visibleText,
