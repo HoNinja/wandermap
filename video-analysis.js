@@ -59,7 +59,7 @@ async function createOcrWorker(language, onProgress) {
     logger: message => {
       if (message.status === 'loading tesseract core') progress(onProgress, 'ocr', 'Preparing text recognition…');
       else if (message.status === 'loading language traineddata') progress(onProgress, 'ocr', 'Downloading the selected reading language (first use only)…');
-      else if (message.status === 'recognizing text') progress(onProgress, 'ocr', 'Reading text from the video…', Math.round((message.progress || 0) * 100));
+      else if (message.status === 'recognizing text') progress(onProgress, 'ocr', 'Reading text from your screenshots or video…', Math.round((message.progress || 0) * 100));
     }
   });
 }
@@ -236,7 +236,7 @@ async function transcribeVideoAudio(blob, onProgress) {
 
 export async function analyzeVideoFile(file, options = {}) {
   const onProgress = options.onProgress;
-  const language = ['eng', 'eng+jpn', 'eng+chi_sim', 'eng+kor'].includes(options.ocrLanguage) ? options.ocrLanguage : 'eng';
+  const language = ['eng', 'eng+jpn', 'eng+chi_sim', 'eng+chi_tra', 'eng+kor'].includes(options.ocrLanguage) ? options.ocrLanguage : 'eng';
   const extension = String(file?.name || '').split('.').pop().toLowerCase();
   const supportedExtension = ['mp4', 'mov', 'm4v', 'webm'].includes(extension);
   if (!(file instanceof File) || !(file.type.startsWith('video/') || supportedExtension)) throw new Error('Choose an MP4, MOV, M4V or WebM video file.');
@@ -284,4 +284,82 @@ export async function analyzeVideoFile(file, options = {}) {
     video.load();
     URL.revokeObjectURL(objectUrl);
   }
+}
+
+const MAX_SCREENSHOT_FILES = 8;
+const MAX_SCREENSHOT_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_SCREENSHOT_TOTAL_BYTES = 60 * 1024 * 1024;
+
+async function decodeLocalImage(file) {
+  if (typeof createImageBitmap === 'function') {
+    try { return await createImageBitmap(file); } catch {}
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error(`Could not open ${file.name}. Use a PNG, JPG or WebP screenshot.`));
+      image.src = objectUrl;
+    });
+    return image;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+/**
+ * Read up to eight user-selected screenshots locally with the same OCR engine
+ * used by the video analyser. No screenshot bytes are uploaded to a server.
+ */
+export async function analyzeImageFiles(fileList, options = {}) {
+  const files = Array.from(fileList || []);
+  const onProgress = options.onProgress;
+  const language = ['eng', 'eng+jpn', 'eng+chi_sim', 'eng+chi_tra', 'eng+kor'].includes(options.ocrLanguage) ? options.ocrLanguage : 'eng';
+  if (!files.length) throw new Error('Choose at least one screenshot.');
+  if (files.length > MAX_SCREENSHOT_FILES) throw new Error('Choose no more than 8 screenshots at once.');
+  let totalBytes = 0;
+  for (const file of files) {
+    if (!file.type || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type.toLowerCase())) {
+      throw new Error('Use PNG, JPG or WebP screenshots. HEIC images may need to be converted first.');
+    }
+    if (!file.size || file.size > MAX_SCREENSHOT_FILE_BYTES) {
+      throw new Error('Each screenshot must be smaller than 20 MB.');
+    }
+    totalBytes += file.size;
+  }
+  if (totalBytes > MAX_SCREENSHOT_TOTAL_BYTES) throw new Error('The screenshots are too large together. Choose fewer images.');
+  const worker = await createOcrWorker(language, onProgress);
+  const output = [];
+  try {
+    for (let index = 0; index < files.length; index++) {
+      const file = files[index];
+      progress(onProgress, 'image', `Reading screenshot ${index + 1} of ${files.length}: ${file.name}`, Math.round((index / files.length) * 100));
+      let image = null;
+      let canvas = null;
+      try {
+        image = await decodeLocalImage(file);
+        const width = Number(image.width || image.naturalWidth || 0);
+        const height = Number(image.height || image.naturalHeight || 0);
+        if (!width || !height) throw new Error(`Could not read the dimensions of ${file.name}.`);
+        const scale = Math.min(1, 1800 / Math.max(width, height));
+        canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (!context) throw new Error('Your browser could not prepare the screenshot for reading.');
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const result = await worker.recognize(canvas);
+        const text = String(result?.data?.text || '').trim();
+        if (text) output.push(`SCREENSHOT: ${file.name}\n${text}`);
+      } finally {
+        if (image && typeof image.close === 'function') image.close();
+        if (canvas) { canvas.width = 0; canvas.height = 0; }
+      }
+    }
+  } finally {
+    await worker.terminate();
+  }
+  progress(onProgress, 'complete', 'Screenshot text recognition finished.', 100);
+  return output.join('\n\n');
 }

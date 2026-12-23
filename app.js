@@ -1,6 +1,7 @@
 /* WanderMap — cloud-synced placebook with shared maps and role-based access. */
 import { firebaseConfigured, auth, db, fb } from './firebase.js';
-import { analyzeVideoFile } from './video-analysis.js';
+import { analyzeVideoFile, analyzeImageFiles } from './video-analysis.js?v=20261222-trad-ocr';
+import { normalizeSearchText, rankPlaceResults, photonFeatureToResult } from './lib/place-search.mjs?v=20261223-smart-search';
 
 const STORE_KEY = 'wandermap_places_v1';
 const COLLECTION_KEY = 'wandermap_collections_v1';
@@ -46,7 +47,7 @@ function saveState() {
   } catch (error) { console.warn('Local cache could not be updated:', error); }
 }
 function esc(value = '') { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function norm(value = '') { return String(value).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim(); }
+function norm(value = '') { return normalizeSearchText(value); }
 function uid() { return crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`; }
 function toast(message) {
   const el = document.getElementById('toast');
@@ -184,7 +185,7 @@ function showPlaceDetail(id) {
 }
 function makePlace(data, geo) {
   return {
-    id: uid(), name: data.name.trim(), category: data.category || 'other',
+    id: uid(), name: String(geo.name || data.name).trim(), category: data.category || 'other',
     address: geo.display_name || [data.city].filter(Boolean).join(''),
     lat: Number(geo.lat), lng: Number(geo.lon), collection: data.collection || 'Unsorted',
     notes: data.notes || '', sourceUrl: data.sourceUrl || '', createdAt: new Date().toISOString()
@@ -229,31 +230,115 @@ async function deleteSelectedPlace() {
     toast(explainError(error));
   }
 }
-async function geocode(queryText) {
-  const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=' + encodeURIComponent(queryText);
-  const response = await fetch(url,{headers:{'Accept-Language':navigator.language || 'en'}});
-  if (!response.ok) throw new Error('Map search is temporarily unavailable.');
-  return await response.json();
+const GEOCODE_CACHE_KEY = 'wandermap_geocode_cache_v2';
+const GEOCODE_CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
+const GEOCODE_CACHE_LIMIT = 80;
+
+function readGeocodeCache() {
+  try { return JSON.parse(localStorage.getItem(GEOCODE_CACHE_KEY) || '{}') || {}; }
+  catch { return {}; }
 }
-function geocodeThrottled(queryText) {
-  const run = geocodeQueue.then(() => geocode(queryText));
-  geocodeQueue = run.catch(() => {}).then(() => new Promise(resolve => setTimeout(resolve,1100)));
+function getGeocodeCache(provider, query) {
+  const cache = readGeocodeCache();
+  const entry = cache[provider + ':' + norm(query)];
+  if (!entry || Date.now() - entry.savedAt > GEOCODE_CACHE_TTL) return null;
+  return entry.results;
+}
+function setGeocodeCache(provider, query, results) {
+  try {
+    const cache = readGeocodeCache();
+    cache[provider + ':' + norm(query)] = { savedAt: Date.now(), results };
+    const recent = Object.entries(cache).sort((a, b) => b[1].savedAt - a[1].savedAt).slice(0, GEOCODE_CACHE_LIMIT);
+    localStorage.setItem(GEOCODE_CACHE_KEY, JSON.stringify(Object.fromEntries(recent)));
+  } catch (error) { console.warn('Place-search cache could not be saved:', error); }
+}
+async function fetchNominatim(queryText) {
+  const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&q=' + encodeURIComponent(queryText);
+  const response = await fetch(url, { headers: { 'Accept-Language': navigator.language || 'en' } });
+  if (!response.ok) throw new Error('OpenStreetMap search is temporarily unavailable.');
+  return response.json();
+}
+async function fetchPhoton(queryText) {
+  const language = (navigator.language || 'en').split('-')[0];
+  const url = 'https://photon.komoot.io/api/?limit=8&lang=' + encodeURIComponent(language) + '&q=' + encodeURIComponent(queryText);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('The alternative place search is temporarily unavailable.');
+  const data = await response.json();
+  return (data.features || []).map(photonFeatureToResult).filter(Boolean);
+}
+function geocodeThrottled(provider, queryText) {
+  const cached = getGeocodeCache(provider, queryText);
+  if (cached) return Promise.resolve(cached);
+  const run = geocodeQueue.then(async () => {
+    const again = getGeocodeCache(provider, queryText);
+    if (again) return again;
+    const results = provider === 'photon' ? await fetchPhoton(queryText) : await fetchNominatim(queryText);
+    setGeocodeCache(provider, queryText, results);
+    return results;
+  });
+  // Both public services are shared infrastructure. Keep requests serial and
+  // at least 1.1 seconds apart, and let the cache satisfy repeat searches.
+  geocodeQueue = run.catch(() => {}).then(() => new Promise(resolve => setTimeout(resolve, 1100)));
   return run;
 }
-function renderGeoOptions(container,results,data,keepImporterOpen=false) {
+async function searchPlaceMatches(name, locationContext = '', category = 'other') {
+  const query = [name, locationContext].filter(Boolean).join(', ');
+  let primary = [];
+  let primaryError = null;
+  try { primary = await geocodeThrottled('nominatim', query); }
+  catch (error) { primaryError = error; }
+
+  let ranked = rankPlaceResults(primary, name, locationContext, category);
+  // Photon is an occasional fallback: use it only when Nominatim has no
+  // plausible result or its best result scores weakly.
+  if (!ranked.length || ranked[0].matchScore < 55) {
+    try {
+      const alternative = await geocodeThrottled('photon', query);
+      ranked = rankPlaceResults([...primary, ...alternative], name, locationContext, category);
+    } catch (error) {
+      if (!ranked.length && primaryError) throw primaryError;
+      if (!ranked.length) throw error;
+    }
+  }
+  return ranked.slice(0, 8);
+}
+function googleMapsSearchUrl(name, address = '') {
+  const query = [name, address].filter(Boolean).join(', ');
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query);
+}
+function renderGeoOptions(container, results, data, keepImporterOpen = false) {
   container.innerHTML = '';
-  if (!results.length) { container.innerHTML = '<div class="empty-list">No exact match found. Try adding a city or a nearby landmark.</div>'; return; }
+  if (!results.length) {
+    container.innerHTML = '<div class="empty-list">No likely match found. Add a city or country to narrow the search, or compare the name in Google Maps.</div>';
+    const link = document.createElement('a');
+    link.className = 'google-maps-compare';
+    link.href = googleMapsSearchUrl(data.name, data.searchContext || data.city || '');
+    link.target = '_blank'; link.rel = 'noopener noreferrer';
+    link.textContent = 'Search this name in Google Maps ↗';
+    container.appendChild(link);
+    return;
+  }
   results.forEach(geo => {
-    const button = document.createElement('button'); button.type = 'button'; button.className = 'result-option';
-    button.innerHTML = `<span><strong>${esc(geo.name || geo.display_name.split(',')[0])}</strong><small>${esc(geo.display_name)}</small></span><span>＋</span>`;
+    const item = document.createElement('div');
+    item.className = 'result-option-item';
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'result-option';
+    const confidence = geo.matchScore >= 72 ? 'Strong name and location match' : geo.matchScore >= 48 ? 'Possible match · check the address' : 'Weak match · verify carefully';
+    button.innerHTML = '<span><strong>' + esc(geo.name || geo.display_name.split(',')[0]) + '</strong><small>' + esc(geo.display_name) + '</small><small class="match-confidence">' + esc(confidence) + (geo.photon ? ' · Photon fallback' : ' · OpenStreetMap') + '</small></span><span>＋</span>';
     button.addEventListener('click', async () => {
-      const place = makePlace(data,geo);
+      const place = makePlace(data, geo);
       const saved = await savePlace(place);
-      if (saved && keepImporterOpen) container.innerHTML = `<div class="import-status">✓ ${esc(saved.name)} saved to your map. You can find another place from this Reel.</div>`;
+      if (saved && keepImporterOpen) container.innerHTML = '<div class="import-status">✓ ' + esc(saved.name) + ' saved to your map. You can find another place from this Reel.</div>';
       else if (saved) { closeModal('placeModal'); document.getElementById('manualResults').innerHTML = ''; }
-      if (saved && map) { map.setView([saved.lat,saved.lng],15); map._didFit = true; }
+      if (saved && map) { map.setView([saved.lat, saved.lng], 15); map._didFit = true; }
     });
-    container.appendChild(button);
+    const compare = document.createElement('a');
+    compare.className = 'google-maps-compare';
+    compare.href = googleMapsSearchUrl(geo.name || data.name, geo.display_name);
+    compare.target = '_blank'; compare.rel = 'noopener noreferrer';
+    compare.textContent = 'Compare in Google Maps ↗';
+    item.append(button, compare);
+    container.appendChild(item);
   });
 }
 
@@ -286,7 +371,7 @@ document.getElementById('placeForm').addEventListener('submit', async event => {
   const resultBox = document.getElementById('manualResults');
   resultBox.innerHTML = '<div class="import-status">Finding matching map locations…</div>';
   try {
-    const results = await geocodeThrottled([data.name,data.city].filter(Boolean).join(', '));
+    const results = await searchPlaceMatches(data.name, data.city, data.category);
     renderGeoOptions(resultBox,results,data);
   } catch (error) { resultBox.innerHTML = `<div class="import-status error">${esc(error.message)}</div>`; }
 });
@@ -326,9 +411,14 @@ function isInstagramUrl(value) {
 }
 function openImport() {
   if (!canEdit()) { toast('You have view-only access to this map.'); return; }
-  document.getElementById('importForm').reset(); document.getElementById('captionArea').hidden = true;
+  document.getElementById('importForm').reset(); document.getElementById('captionArea').hidden = false;
   document.getElementById('captionText').value = ''; document.getElementById('candidateList').innerHTML = '';
   document.getElementById('importStatus').textContent = ''; currentReelUrl = '';
+  document.getElementById('reelLocationHint').value = '';
+  document.getElementById('reelScreenshotFiles').value = '';
+  document.getElementById('imageProgressTrack').hidden = true;
+  document.getElementById('imageProgressBar').style.width = '0%';
+  document.getElementById('imageAnalysisStatus').textContent = 'Select a screenshot to start on-device text recognition.';
   document.getElementById('videoAnalysisPanel').hidden = false;
   document.getElementById('reelVideoFile').value = '';
   document.getElementById('analyseVideoBtn').disabled = true;
@@ -340,6 +430,102 @@ function openImport() {
 document.getElementById('pasteBtn').addEventListener('click', async () => {
   try { document.getElementById('reelUrl').value = await navigator.clipboard.readText(); }
   catch { document.getElementById('reelUrl').focus(); toast('Tap and hold the box, then choose Paste.'); }
+});
+function inferLocationContext(text = '') {
+  const source = String(text || '');
+  const patterns = [
+    /(?:\bin|near|around|filmed in|located in|visiting|travel(?:l?ing)? to)\s+([\p{Lu}][\p{L}'’.-]*(?:\s+[\p{Lu}][\p{L}'’.-]*){0,2})/gu,
+    /(?:在|位於|位于|前往|來到|来到)\s*([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{2,12})/gu
+  ];
+  const ignored = new Set(['the', 'this', 'that', 'my', 'our', 'one', 'here', 'there', 'downtown']);
+  for (const pattern of patterns) {
+    for (const match of source.matchAll(pattern)) {
+      const value = String(match[1] || '').trim();
+      if (value && !ignored.has(value.toLowerCase())) return value;
+    }
+  }
+  return '';
+}
+function getReelLocationContext() {
+  const supplied = document.getElementById('reelLocationHint')?.value.trim();
+  return supplied || inferLocationContext(document.getElementById('captionText')?.value || '');
+}
+function fillLocationHintFromText(text) {
+  const input = document.getElementById('reelLocationHint');
+  if (input && !input.value.trim()) {
+    const inferred = inferLocationContext(text);
+    if (inferred) input.value = inferred;
+  }
+}
+document.getElementById('reelScreenshotFiles').addEventListener('change', async event => {
+  const files = Array.from(event.target.files || []);
+  if (!files.length) return;
+  const enteredUrl = document.getElementById('reelUrl').value.trim();
+  if (enteredUrl && !isInstagramUrl(enteredUrl)) {
+    document.getElementById('imageAnalysisStatus').textContent = 'The optional Reel link is not a valid Instagram link. The screenshots can still be analysed.';
+  } else if (enteredUrl) {
+    currentReelUrl = enteredUrl;
+  }
+  const status = document.getElementById('imageAnalysisStatus');
+  const progressTrack = document.getElementById('imageProgressTrack');
+  const progressBar = document.getElementById('imageProgressBar');
+  const input = document.getElementById('reelScreenshotFiles');
+  progressTrack.hidden = false;
+  progressBar.style.width = '3%';
+  status.textContent = `Preparing to read ${files.length} screenshot${files.length === 1 ? '' : 's'} on this device…`;
+  try {
+    const extracted = await analyzeImageFiles(files, {
+      ocrLanguage: document.getElementById('ocrLanguage').value,
+      onProgress: update => {
+        status.textContent = update.message;
+        if (update.percent !== null && update.percent !== undefined) {
+          progressBar.style.width = `${Math.max(3, Math.min(100, update.percent))}%`;
+        }
+      }
+    });
+    if (!extracted.trim()) throw new Error('No readable text was found in these screenshots. Try a clearer image or paste the caption.');
+    const textarea = document.getElementById('captionText');
+    const combined = [textarea.value.trim(), extracted].filter(Boolean).join('\n\n');
+    textarea.value = combined;
+    fillLocationHintFromText(combined);
+    document.getElementById('captionArea').hidden = false;
+    const suggestions = fallbackCandidates(combined);
+    if (suggestions.length) {
+      renderCandidates(suggestions, currentReelUrl);
+      status.textContent = `Read text from ${files.length} screenshot${files.length === 1 ? '' : 's'} and found ${suggestions.length} possible place name${suggestions.length === 1 ? '' : 's'}. Check each map match below.`;
+      document.getElementById('importStatus').className = 'import-status';
+      document.getElementById('importStatus').textContent = 'Screenshot reading is complete. These are suggestions, not verified locations.';
+    } else {
+      status.textContent = 'Screenshot reading is complete, but no clear place names were detected. Review or edit the extracted text below, then choose Find places.';
+    }
+    progressBar.style.width = '100%';
+  } catch (error) {
+    status.textContent = error.message || 'Could not read these screenshots on this device.';
+    progressBar.style.width = '0%';
+  } finally {
+    // Clearing the picker allows the same screenshot to be selected again after correcting a language choice.
+    input.value = '';
+  }
+});
+document.getElementById('captionText').addEventListener('paste', () => {
+  // Read after the browser has inserted the clipboard text into the textarea.
+  setTimeout(() => {
+    const text = document.getElementById('captionText').value.trim();
+    if (!text) return;
+    fillLocationHintFromText(text);
+    const enteredUrl = document.getElementById('reelUrl').value.trim();
+    if (enteredUrl && isInstagramUrl(enteredUrl)) currentReelUrl = enteredUrl;
+    const candidates = fallbackCandidates(text);
+    const status = document.getElementById('importStatus');
+    status.className = 'import-status';
+    if (!candidates.length) {
+      document.getElementById('candidateList').innerHTML = '';
+      status.textContent = 'Caption pasted. No obvious place names were detected; review the text or choose Find places after editing.';
+      return;
+    }
+    renderCandidates(candidates, currentReelUrl);
+    status.textContent = `Analysed the pasted caption and found ${candidates.length} possible place suggestion${candidates.length === 1 ? '' : 's'}. Verify each map match before saving.`;
+  }, 0);
 });
 document.getElementById('reelVideoFile').addEventListener('change', event => {
   const file = event.target.files?.[0];
@@ -376,6 +562,7 @@ document.getElementById('analyseVideoBtn').addEventListener('click', async () =>
     if (!combined.trim()) throw new Error(result.warning || 'No readable text or speech was found in this video.');
     document.getElementById('captionArea').hidden = false;
     document.getElementById('captionText').value = combined;
+    fillLocationHintFromText(combined);
     const suggestions = fallbackCandidates(combined);
     if (suggestions.length) renderCandidates(suggestions, currentReelUrl);
     status.textContent = `Finished local analysis. Read ${result.visibleText ? 'on-screen text' : 'no clear on-screen text'} and ${result.transcript ? 'speech' : 'no clear speech'}.${result.warning ? ' ' + result.warning : ''} Review the extracted text and confirm any map matches below.`;
@@ -412,6 +599,7 @@ document.getElementById('importForm').addEventListener('submit', async event => 
     const data = await requestReelImport(url);
     document.getElementById('captionArea').hidden = false;
     document.getElementById('captionText').value = data.captionText || '';
+    fillLocationHintFromText(data.captionText || '');
     if (data.places?.length) {
       renderCandidates(data.places, url);
       status.textContent = `Found ${data.places.length} possible place${data.places.length === 1 ? '' : 's'} from the available public caption. Check each map match before saving.`;
@@ -448,7 +636,9 @@ function fallbackCandidates(text) {
   ];
   for (const match of source.matchAll(patterns[0])) add(match[1], match[0]);
   for (const match of source.matchAll(patterns[1])) add(match[1], match[0]);
-  const lines = source.split(/\n|[•|]+/).map(line => line.replace(/^\s*(caption|on-screen text \(ocr\)|spoken transcript)\s*:\s*/i,'').replace(/^\s*[-–—#•]+\s*/,'').trim());
+  const lines = source.split(/\n|[•|]+/)
+    .filter(line => !/^\s*screenshot\s*:/i.test(line))
+    .map(line => line.replace(/^\s*(caption|on-screen text \(ocr\)|spoken transcript)\s*:\s*/i,'').replace(/^\s*[-–—#•]+\s*/,'').trim());
   for (const line of lines) {
     if (line.length >= 3 && line.length <= 65 && !/[.!?]/.test(line)) add(line);
   }
@@ -463,8 +653,10 @@ function guessCategory(value) {
 }
 document.getElementById('extractPlacesBtn').addEventListener('click', () => {
   const text = document.getElementById('captionText').value.trim();
-  if (!text) { toast('Paste the caption or analyse a video first.'); return; }
-  const status = document.getElementById('importStatus'); status.className = 'import-status'; status.textContent = 'Finding possible place names from the extracted text…';
+  if (!text) { toast('Paste the caption or upload a screenshot first.'); return; }
+  const enteredUrl = document.getElementById('reelUrl').value.trim();
+  if (enteredUrl && isInstagramUrl(enteredUrl)) currentReelUrl = enteredUrl;
+  const status = document.getElementById('importStatus'); status.className = 'import-status'; status.textContent = 'Finding possible place names from the text…';
   const candidates = fallbackCandidates(text);
   if (!candidates.length) { status.textContent = 'No obvious place names were detected. You can still use Add place to search manually.'; return; }
   renderCandidates(candidates,currentReelUrl); status.textContent = `Found ${candidates.length} text suggestions. These are not verified places; choose the correct map match for each.`;
@@ -479,8 +671,9 @@ function renderCandidates(candidates,sourceUrl) {
       button.disabled = true; button.textContent = 'Searching…';
       try {
         const name = candidate.name || candidate.title;
-        const found = await geocodeThrottled([name,candidate.city].filter(Boolean).join(', '));
-        const data = {name,category:CATEGORY[candidate.category] ? candidate.category : guessCategory(name),collection:document.getElementById('placeCollection').value || 'Unsorted',notes:'',sourceUrl};
+        const searchContext = [candidate.city, getReelLocationContext()].filter(Boolean).join(', ');
+        const found = await searchPlaceMatches(name, searchContext, candidate.category || guessCategory(name));
+        const data = {name,city:searchContext,searchContext,category:CATEGORY[candidate.category] ? candidate.category : guessCategory(name),collection:document.getElementById('placeCollection').value || 'Unsorted',notes:'',sourceUrl};
         renderGeoOptions(results,found,data,true);
       } catch (error) { results.innerHTML = `<div class="import-status error">${esc(error.message)}</div>`; }
       finally { button.disabled = false; button.textContent = 'Find map match →'; }

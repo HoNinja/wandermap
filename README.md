@@ -121,7 +121,7 @@ When the public link does not provide enough detail, choose a video file already
 - The selected video file is processed in the browser. WanderMap does not upload the video to Netlify, Firebase, or a third-party video extractor.
 - The OCR library, language data and speech model are downloaded from public CDNs the first time and cached by the browser. The video itself stays on the device.
 - Video file size limit: 120 MB. The analyser samples eight frames across the clip; audio transcription is limited to the first 2 minutes.
-- OCR language choices are English, English + Japanese, English + Simplified Chinese, and English + Korean. Speech recognition uses a multilingual Whisper model.
+- OCR language choices are English, English + Japanese, English + Simplified Chinese, English + Traditional Chinese, and English + Korean. Speech recognition uses a multilingual Whisper model.
 - Local speech transcription requires browser audio capture and WebAssembly or WebGPU support. Some mobile browsers may not support all audio operations; if transcription is unavailable, the OCR text can still be reviewed.
 - Processing can be slow on older phones. Keep the app open while analysis runs.
 - The app does not download the video from Instagram. If the link cannot expose the video, select a video file you already have permission to use.
@@ -147,3 +147,23 @@ The front-end can be previewed with any local static server. For the Netlify Fun
 - Leaflet 1.9.4 for maps; OpenStreetMap for tiles and Nominatim for geocoding.
 - Netlify Functions for public Reel retrieval, asynchronous job status and AI-assisted place extraction. Firebase ID tokens are verified before paid provider calls.
 - No analytics or tracking scripts are included.
+
+
+## Screenshot and caption import
+
+The Reel importer also accepts screenshots and pasted captions:
+- Upload up to eight PNG, JPG or WebP screenshots from a Reel, its caption, location tags or visible venue signs. Text recognition starts automatically after selection.
+- Screenshot OCR runs in the browser with the same Tesseract.js engine used by the video analyser. Images are resized in memory for recognition and are not uploaded to Netlify, Firebase or a third-party service.
+- Choose English, English + Japanese, English + Simplified Chinese, English + Traditional Chinese, or English + Korean for screenshot text recognition.
+- Paste a caption directly into the editable caption box and choose **Find places** to review text suggestions.
+- Up to eight screenshots can be processed at once, with a 20 MB per-image limit and a 60 MB combined limit. HEIC screenshots may need conversion to PNG or JPG first.
+- Extracted text and detected names are suggestions, not confirmed places. Use **Find map match** to verify the correct business or attraction before saving it with the original Reel link.
+
+
+## More accurate free place search
+
+Place matching uses the user-entered Reel location (city, region or country) when available. It keeps OpenStreetMap Nominatim as the primary geocoder and calls the public Photon demo service only when Nominatim has no plausible match or its best result scores weakly. Results are ranked by name similarity, location-context overlap and place category. Japanese and Chinese characters are preserved by the shared text normaliser.
+
+Search results show a confidence hint and a **Compare in Google Maps** link. This opens a normal Google Maps search URL and does not use the paid Google Maps Platform API or require a Google API key.
+
+Search results are cached in the browser for up to 30 days (up to 140 recent provider/query entries). Requests to the public Nominatim and Photon services are serialised and spaced at least 1.1 seconds apart. Photon is a public demo endpoint for occasional searches only; it may throttle requests or be unavailable. Nominatim usage is subject to its one-request-per-second maximum, caching, attribution, and moderate end-user traffic requirements. The map and its place data remain OpenStreetMap-based; neither service guarantees every business or branch is listed or up to date.
