@@ -435,7 +435,7 @@ function inferLocationContext(text = '') {
   const source = String(text || '');
   const patterns = [
     /(?:\bin|near|around|filmed in|located in|visiting|travel(?:l?ing)? to)\s+([\p{Lu}][\p{L}'’.-]*(?:\s+[\p{Lu}][\p{L}'’.-]*){0,2})/gu,
-    /(?:在|位於|位于|前往|來到|来到)\s*([\p{Han}\p{Hiragana}\p{Katakana}]{2,12})/gu
+    /(?:在|位於|位于|前往|來到|来到)\s*([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{2,12})/gu
   ];
   const ignored = new Set(['the', 'this', 'that', 'my', 'our', 'one', 'here', 'there', 'downtown']);
   for (const pattern of patterns) {
