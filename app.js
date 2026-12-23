@@ -232,7 +232,7 @@ async function deleteSelectedPlace() {
 }
 const GEOCODE_CACHE_KEY = 'wandermap_geocode_cache_v2';
 const GEOCODE_CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
-const GEOCODE_CACHE_LIMIT = 140;
+const GEOCODE_CACHE_LIMIT = 80;
 
 function readGeocodeCache() {
   try { return JSON.parse(localStorage.getItem(GEOCODE_CACHE_KEY) || '{}') || {}; }
@@ -253,7 +253,7 @@ function setGeocodeCache(provider, query, results) {
   } catch (error) { console.warn('Place-search cache could not be saved:', error); }
 }
 async function fetchNominatim(queryText) {
-  const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&namedetails=1&limit=8&q=' + encodeURIComponent(queryText);
+  const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&q=' + encodeURIComponent(queryText);
   const response = await fetch(url, { headers: { 'Accept-Language': navigator.language || 'en' } });
   if (!response.ok) throw new Error('OpenStreetMap search is temporarily unavailable.');
   return response.json();
@@ -562,6 +562,7 @@ document.getElementById('analyseVideoBtn').addEventListener('click', async () =>
     if (!combined.trim()) throw new Error(result.warning || 'No readable text or speech was found in this video.');
     document.getElementById('captionArea').hidden = false;
     document.getElementById('captionText').value = combined;
+    fillLocationHintFromText(combined);
     const suggestions = fallbackCandidates(combined);
     if (suggestions.length) renderCandidates(suggestions, currentReelUrl);
     status.textContent = `Finished local analysis. Read ${result.visibleText ? 'on-screen text' : 'no clear on-screen text'} and ${result.transcript ? 'speech' : 'no clear speech'}.${result.warning ? ' ' + result.warning : ''} Review the extracted text and confirm any map matches below.`;
@@ -598,6 +599,7 @@ document.getElementById('importForm').addEventListener('submit', async event => 
     const data = await requestReelImport(url);
     document.getElementById('captionArea').hidden = false;
     document.getElementById('captionText').value = data.captionText || '';
+    fillLocationHintFromText(data.captionText || '');
     if (data.places?.length) {
       renderCandidates(data.places, url);
       status.textContent = `Found ${data.places.length} possible place${data.places.length === 1 ? '' : 's'} from the available public caption. Check each map match before saving.`;
