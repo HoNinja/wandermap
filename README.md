@@ -158,3 +158,12 @@ The Reel importer also accepts screenshots and pasted captions:
 - Paste a caption directly into the editable caption box and choose **Find places** to review text suggestions.
 - Up to eight screenshots can be processed at once, with a 20 MB per-image limit and a 60 MB combined limit. HEIC screenshots may need conversion to PNG or JPG first.
 - Extracted text and detected names are suggestions, not confirmed places. Use **Find map match** to verify the correct business or attraction before saving it with the original Reel link.
+
+
+## More accurate free place search
+
+Place matching uses the user-entered Reel location (city, region or country) when available. It keeps OpenStreetMap Nominatim as the primary geocoder and calls the public Photon demo service only when Nominatim has no plausible match or its best result scores weakly. Results are ranked by name similarity, location-context overlap and place category. Japanese and Chinese characters are preserved by the shared text normaliser.
+
+Search results show a confidence hint and a **Compare in Google Maps** link. This opens a normal Google Maps search URL and does not use the paid Google Maps Platform API or require a Google API key.
+
+Search results are cached in the browser for up to 30 days (up to 140 recent provider/query entries). Requests to the public Nominatim and Photon services are serialised and spaced at least 1.1 seconds apart. Photon is a public demo endpoint for occasional searches only; it may throttle requests or be unavailable. Nominatim usage is subject to its one-request-per-second maximum, caching, attribution, and moderate end-user traffic requirements. The map and its place data remain OpenStreetMap-based; neither service guarantees every business or branch is listed or up to date.

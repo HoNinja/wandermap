@@ -74,3 +74,14 @@
 .image-progress-track>div{height:100%;width:0;border-radius:99px;background:var(--green2);transition:width .2s ease}
 .caption-area{padding:2px 0}
 @media(max-width:680px){.screenshot-analysis-panel{padding:12px}.screenshot-file-label input{font-size:12px}}
+
+
+/* More accurate, context-aware place search */
+.location-context-label{display:flex;flex-direction:column;gap:7px;margin:12px 0 2px;color:var(--ink);font-size:10px;font-weight:700}
+.result-option-item{display:flex;flex-direction:column;gap:4px;padding:7px 0;border-bottom:1px solid #f0ede6}
+.result-option-item .result-option{margin:0}
+.result-option .match-confidence{color:var(--green2);font-weight:600}
+.google-maps-compare{align-self:flex-end;color:var(--green);font:600 9px 'DM Sans',sans-serif;text-decoration:none;padding:2px 6px 5px}
+.google-maps-compare:hover{text-decoration:underline}
+.map-footer>span:last-child{font-size:8px}
+@media(max-width:680px){.map-footer>span:last-child{font-size:7px}.location-context-label{margin-top:10px}}

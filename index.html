@@ -57,7 +57,7 @@
               <span>Import a Reel or add a place to get started.</span>
               <button class="text-button" id="emptyAddBtn">＋ Add your first place</button>
             </div>
-            <div class="map-footer"><span><i class="live-dot"></i> <b id="mapPlaceCount">0 places</b> saved</span><span>OpenStreetMap</span></div>
+            <div class="map-footer"><span><i class="live-dot"></i> <b id="mapPlaceCount">0 places</b> saved</span><span>© OpenStreetMap · Search: Nominatim / Photon</span></div>
           </div>
           <aside class="map-sidebar">
             <div class="sidebar-topline"><div><p class="eyebrow">YOUR COLLECTION</p><h2>Saved places</h2></div><span class="count-bubble" id="sideCount">0</span></div>
@@ -113,6 +113,7 @@
         <div class="paste-row"><input id="reelUrl" type="url" placeholder="Paste Instagram Reel link" autocomplete="url" /><button type="button" class="paste-button" id="pasteBtn">Paste</button></div>
         <button type="submit" class="primary-button full" id="readReelBtn">✦ Read this Reel</button>
       </form>
+      <label class="location-context-label" for="reelLocationHint">Reel location <span class="optional">Optional · city, region or country to narrow place searches</span><input id="reelLocationHint" type="text" placeholder="e.g. Kyoto, Japan" autocomplete="off" /></label>
       <div class="import-status" id="importStatus" aria-live="polite"></div>
       <section class="screenshot-analysis-panel" id="screenshotAnalysisPanel">
         <p class="screenshot-analysis-title">Analyse Reel or caption screenshots</p>

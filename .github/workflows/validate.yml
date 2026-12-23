@@ -19,4 +19,4 @@ jobs:
           node --check lib/reel-utils.mjs
           node --check netlify/functions/import-reel.mjs
       - name: Run importer tests
-        run: node --test tests/reel-utils.test.mjs
+        run: node --test tests/reel-utils.test.mjs tests/place-search.test.mjs
